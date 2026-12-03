@@ -21,7 +21,10 @@ def _mock_settings() -> Settings:
     os.environ["KITE_API_SECRET"] = "mock_secret"
     os.environ["KITE_ACCESS_TOKEN"] = "mock_token"
     os.environ["DISCORD_WEBHOOK_URL"] = "https://discord.com/api/webhooks/test"
-    return Settings.load("config/settings.yml")
+    s = Settings.load("config/settings.yml")
+    s.positional = False
+    s.eod_exit_time = "15:20"
+    return s
 
 
 def test_is_weekend():

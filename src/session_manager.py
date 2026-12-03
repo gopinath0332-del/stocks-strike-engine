@@ -131,6 +131,7 @@ class SessionManager:
             eod_exit=time(*settings.eod_exit_hhmm),
             state_manager=self._state_manager,
             skip_first_candle=getattr(settings, "skip_first_candle", False),
+            positional=getattr(settings, "positional", False),
         )
         self._sizer = PositionSizer(
             initial_capital=settings.sizing_initial_capital,
@@ -182,7 +183,7 @@ class SessionManager:
         logger.info("Reconciliation complete: %s", rec_result.get("status"))
 
         # Safety Check: If position was restored on startup but current time is past EOD exit, force close immediately
-        if self._order_mgr.open_symbol is not None:
+        if self._order_mgr.open_symbol is not None and not getattr(settings, "positional", False):
             now_ist = datetime.now(tz=IST)
             eod_hh, eod_mm = settings.eod_exit_hhmm
             if now_ist.time() >= time(eod_hh, eod_mm):

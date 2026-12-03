@@ -8,8 +8,10 @@ trade:
   max_trades_per_day: 1 # Only 1 trade per day per stock — CE OR PE, never both
   product: "NRML" # Order product type: NRML (recommended for 15:20 exit) or MIS (intraday)
 
-# Portfolio Stocks (populated after backtest rating & user selection)
-stocks: []
+# Portfolio Stocks (selected from backtest ratings)
+stocks:
+  - "DIVISLAB"
+  - "BSE"
 
 # Strike Selection
 strike_selection:
@@ -40,11 +42,12 @@ indicators:
 
 # Session Timing (IST)
 timing:
-  candle_interval_minutes: 5
-  entry_cutoff_time: "14:45" # No new entries after 14:45 IST
-  eod_exit_time: "15:20" # Hard force-close all positions at 15:20 IST (15:25 candle close)
+  candle_interval_minutes: 15
+  positional: true # Hold positions overnight/multi-day until Supertrend flip (no intraday EOD exit)
+  entry_cutoff_time: "15:15" # Allow entries up to 15:15 IST (last 15-min candle before close)
+  eod_exit_time: "23:59" # Disabled when positional=true
   enforce_market_hours: true # Bypass WebSocket on weekends and outside 09:14-15:30 IST
-  skip_first_candle: true # Skip entry on opening candle of the day (09:15-09:20) to avoid gap traps
+  skip_first_candle: true # Skip entry on opening candle of the day (09:15-09:30) to avoid gap traps
   warmup_candles: 250 # Number of historical candles pre-seeded on startup for indicator convergence
   # Market Holidays: Built-in calendar covers official NSE holidays (2024-2027).
   # You can specify custom holiday additions or overrides below:

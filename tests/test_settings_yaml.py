@@ -25,9 +25,10 @@ def test_yaml_settings_parsing() -> None:
     assert data["rsi_length"] == 14
     assert data["bb_length"] == 20
     assert data["bb_mult"] == 2.0
-    assert data["candle_interval_minutes"] == 5
-    assert data["entry_cutoff_time"] == "14:45"
-    assert data["eod_exit_time"] == "15:20"
+    assert data["candle_interval_minutes"] == 15
+    assert data["positional"] is True
+    assert data["entry_cutoff_time"] == "15:15"
+    assert data["eod_exit_time"] == "23:59"
     assert data["skip_first_candle"] is True
     assert data["warmup_candles"] == 250
 
@@ -43,8 +44,9 @@ def test_settings_load_with_mock_env(monkeypatch) -> None:
     assert s.kite_api_key == "real_key_123"
     assert s.lot_size == 1
     assert s.st_atr_period == 10
-    assert s.entry_cutoff_hhmm == (14, 45)
-    assert s.eod_exit_hhmm == (15, 20)
+    assert s.positional is True
+    assert s.entry_cutoff_hhmm == (15, 15)
+    assert s.eod_exit_hhmm == (23, 59)
 
 
 def test_settings_custom_holidays_parsing(tmp_path, monkeypatch) -> None:

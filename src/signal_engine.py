@@ -96,11 +96,13 @@ class SignalEngine:
         eod_exit: time = time(15, 0),
         state_manager: Any = None,
         skip_first_candle: bool = False,
+        positional: bool = False,
     ) -> None:
         self.entry_cutoff = entry_cutoff
         self.eod_exit     = eod_exit
         self._state_manager = state_manager
         self.skip_first_candle = skip_first_candle
+        self.positional = positional
 
         # Mutable state
         self._position: str | None = None   # None | 'CE' | 'PE'
@@ -205,8 +207,8 @@ class SignalEngine:
         # Reset daily counters on new day
         self._maybe_reset_daily(candle_date)
 
-        # ---- EOD force-close (highest priority) ----------------------
-        if candle_time >= self.eod_exit and self._position is not None:
+        # ---- EOD force-close (highest priority, intraday only) -------
+        if not self.positional and candle_time >= self.eod_exit and self._position is not None:
             if self._position == "CE":
                 result.exit_ce    = True
             else:

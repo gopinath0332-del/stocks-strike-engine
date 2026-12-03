@@ -148,10 +148,12 @@ def backtest_single_stock(
     if eval_df.empty:
         return {}, pd.DataFrame()
 
+    positional = getattr(cfg, "positional", True)
     engine = SignalEngine(
         entry_cutoff=time(*cfg.entry_cutoff_hhmm),
         eod_exit=time(*cfg.eod_exit_hhmm),
         skip_first_candle=getattr(cfg, "skip_first_candle", True),
+        positional=positional,
     )
 
     class MockCandle:
@@ -168,6 +170,27 @@ def backtest_single_stock(
 
     for idx, row in eval_df.iterrows():
         candle = MockCandle(row)
+        candle_time = candle.timestamp.astimezone(IST).time()
+        candle_date = candle.timestamp.astimezone(IST).date()
+
+        # Positional safety: force-close before NSE physical settlement on contract expiry day
+        if (
+            positional
+            and current_trade is not None
+            and candle_date >= current_trade["expiry"]
+            and candle_time >= time(15, 15)
+        ):
+            current_trade["exit_time"] = row["datetime"]
+            current_trade["exit_date"] = candle_date
+            current_trade["exit_spot"] = float(row["close"])
+            current_trade["exit_reason"] = "Expiry Day Exit"
+            current_trade["holding_bars"] = idx - current_trade["entry_bar_idx"]
+            current_trade["nights_held"] = (candle_date - current_trade["date"]).days
+            spot_trades.append(current_trade)
+            engine.on_exit_filled()
+            current_trade = None
+            continue
+
         indicators = {
             "bull_trend": bool(row["bull_trend"]),
             "bear_trend": bool(row["bear_trend"]),
@@ -181,9 +204,11 @@ def backtest_single_stock(
 
         if (signal.exit_ce or signal.exit_pe) and current_trade is not None:
             current_trade["exit_time"] = row["datetime"]
+            current_trade["exit_date"] = candle_date
             current_trade["exit_spot"] = float(row["close"])
             current_trade["exit_reason"] = signal.exit_reason
             current_trade["holding_bars"] = idx - current_trade["entry_bar_idx"]
+            current_trade["nights_held"] = (candle_date - current_trade["date"]).days
             spot_trades.append(current_trade)
             engine.on_exit_filled()
             current_trade = None
@@ -191,7 +216,8 @@ def backtest_single_stock(
         elif signal.ce_entry and current_trade is None:
             current_trade = {
                 "symbol": symbol,
-                "date": row["date"],
+                "date": candle_date,
+                "expiry": get_monthly_expiry(candle_date, roll_if_today=True),
                 "option_type": "CE",
                 "entry_time": row["datetime"],
                 "entry_spot": float(row["close"]),
@@ -202,7 +228,8 @@ def backtest_single_stock(
         elif signal.pe_entry and current_trade is None:
             current_trade = {
                 "symbol": symbol,
-                "date": row["date"],
+                "date": candle_date,
+                "expiry": get_monthly_expiry(candle_date, roll_if_today=True),
                 "option_type": "PE",
                 "entry_time": row["datetime"],
                 "entry_spot": float(row["close"]),
@@ -237,7 +264,7 @@ def backtest_single_stock(
         exit_dt = tr["exit_time"]
         entry_spot = tr["entry_spot"]
         exit_spot = tr["exit_spot"]
-        exp_d = get_monthly_expiry(tr["date"], roll_if_today=True)
+        exp_d = tr.get("expiry") or get_monthly_expiry(tr["date"], roll_if_today=True)
 
         T_entry = time_to_expiry_years(entry_dt, exp_d)
         T_exit = time_to_expiry_years(exit_dt, exp_d)
@@ -295,6 +322,7 @@ def backtest_single_stock(
             "dyn_lots": lots,
             "dyn_pnl": d_net,
             "dyn_equity": round(dyn_equity, 2),
+            "nights_held": tr.get("nights_held", 0),
             "exit_reason": tr["exit_reason"],
         })
 
@@ -379,6 +407,7 @@ def backtest_single_stock(
         "max_dd_pct": round(max_fixed_dd_pct, 1),
         "calmar": calmar,
         "pos_months_pct": round(pos_months_pct, 1),
+        "avg_nights": round(float(tdf["nights_held"].mean()), 1),
     }
     return summary, tdf
 
@@ -394,9 +423,12 @@ def main() -> None:
     summaries: list[dict[str, Any]] = []
     all_trades: list[pd.DataFrame] = []
 
+    interval_str = f"{cfg.candle_interval_minutes}minute"
+    mode_label = "POSITIONAL" if getattr(cfg, "positional", True) else "INTRADAY"
+
     for _, row in univ.iterrows():
         sym = row["symbol"]
-        csv_path = os.path.join(STOCKS_DIR, f"{sym}_5minute.csv")
+        csv_path = os.path.join(STOCKS_DIR, f"{sym}_{interval_str}.csv")
         if not os.path.exists(csv_path):
             continue
         summary, tdf = backtest_single_stock(
@@ -424,15 +456,15 @@ def main() -> None:
         trades_df = pd.concat(all_trades, ignore_index=True)
         trades_df.to_csv(os.path.join(DATA_DIR, "stock_backtest_trades.csv"), index=False)
 
-    print("\n" + "=" * 120)
-    print(f"  STOCK OPTIONS BUYING BACKTEST RATINGS ({cfg.strategy_name} | 5-min | Initial Capital: ₹{cfg.sizing_initial_capital:,.0f})")
-    print("=" * 120)
+    print("\n" + "=" * 126)
+    print(f"  STOCK OPTIONS BUYING BACKTEST RATINGS ({cfg.strategy_name} | {mode_label} {interval_str} | Initial Capital: ₹{cfg.sizing_initial_capital:,.0f})")
+    print("=" * 126)
     cols = [
         "rank", "symbol", "rating", "score", "lot_size", "avg_1lot_cost", "total_trades",
-        "win_rate_pct", "profit_factor", "fixed_net_pnl", "fixed_roi_pct", "max_dd_inr", "calmar", "pos_months_pct"
+        "avg_nights", "win_rate_pct", "profit_factor", "fixed_net_pnl", "fixed_roi_pct", "max_dd_inr", "calmar", "pos_months_pct"
     ]
     print(res_df[cols].to_string(index=False))
-    print("=" * 120)
+    print("=" * 126)
     print(f"\nSaved full ratings to: {out_ratings}")
 
 
