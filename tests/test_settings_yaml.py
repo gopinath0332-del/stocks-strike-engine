@@ -16,7 +16,7 @@ def test_yaml_settings_parsing() -> None:
     assert data["max_trades_per_day"] == 1
     assert data["product"] == "NRML"
     assert data["strike_selection_mode"] == "DELTA"
-    assert data["target_delta"] == 0.65
+    assert data["target_delta"] == 0.50
     assert data["strategy_name"] == "STOCK_OPTIONS_BUY_V9"
     assert data["firestore_collection"] == "stocks"
     assert data["log_level"] == "INFO"

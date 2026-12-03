@@ -466,8 +466,8 @@ def generate_report(
         pnl_badge = f'<span class="badge {pnl_class}">₹{pnl:+,.2f}</span>'
         type_badge = f'<span class="badge badge-{row["option_type"].lower()}">{row["option_type"]}</span>'
 
-        entry_time_str = str(row["entry_time"]).split(" ")[-1][:5]
-        exit_time_str = str(row["exit_time"]).split(" ")[-1][:5]
+        entry_time_str = pd.to_datetime(row["entry_time"]).strftime("%Y-%m-%d %H:%M")
+        exit_time_str = pd.to_datetime(row["exit_time"]).strftime("%Y-%m-%d %H:%M")
         dur_mins = int(row["holding_mins"])
 
         if has_dynamic:
