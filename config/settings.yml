@@ -6,7 +6,7 @@
 trade:
   lot_size: 1 # Default placeholder; per-stock lot sizes are resolved from NFO instruments
   max_trades_per_day: 1 # Only 1 trade per day per stock — CE OR PE, never both
-  max_open_positions: 2 # Maximum concurrent open positions across the stock portfolio
+  max_open_positions: 1 # Maximum concurrent open positions across the stock portfolio
   product: "NRML" # Order product type: NRML (recommended for 15:20 exit) or MIS (intraday)
 
 # Portfolio Stocks (selected from backtest ratings)

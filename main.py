@@ -21,7 +21,7 @@ import sys
 
 from src.logger import setup_logger
 
-logger = logging.getLogger("nifty_strike_engine")
+logger = logging.getLogger("stocks_strike_engine")
 
 
 def main() -> None:
@@ -52,7 +52,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _shutdown)
 
     logger.info("=" * 60)
-    logger.info("  Nifty Strike Engine")
+    logger.info("  Stocks Strike Engine")
     logger.info("  Mode : %s", "LIVE" if settings.live_order_placement else "SIMULATION")
     logger.info("  Lot  : %d units", settings.lot_size)
     logger.info("  TF   : %dm", settings.candle_interval_minutes)

@@ -45,7 +45,7 @@ class FirestoreService:
     def __init__(
         self,
         credentials_path: str = "config/serviceAccountKey.json",
-        collection_name: str = "nifty",
+        collection_name: str = "stocks",
     ) -> None:
         self.collection_name = collection_name
         self.credentials_path = credentials_path

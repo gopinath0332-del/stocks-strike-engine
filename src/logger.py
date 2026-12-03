@@ -79,7 +79,7 @@ def setup_logger(log_level: str = "INFO") -> logging.Logger:
     signal_logger.addHandler(signal_handler)
     signal_logger.propagate = False  # Keep candle evals out of main engine.log
 
-    logger = logging.getLogger("nifty_strike_engine")
+    logger = logging.getLogger("stocks_strike_engine")
     logger.info("Logging initialized. App log: %s | Level: %s", app_log_path, log_level.upper())
     return logger
 

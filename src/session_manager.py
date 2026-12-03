@@ -240,7 +240,7 @@ class SessionManager:
     def run(self) -> None:
         """Start the session. Enforces market hours and weekend bypass."""
         mode = "LIVE" if self._s.live_order_placement else "SIMULATION"
-        logger.info("Starting Nifty Strike Engine in %s mode.", mode)
+        logger.info("Starting Stocks Strike Engine in %s mode.", mode)
         self._running = True
 
         if not self._s.enforce_market_hours:
@@ -260,7 +260,7 @@ class SessionManager:
                 day_name,
             )
             self._notifier.info(
-                f"⏸️ **Nifty Strike Engine in Weekend Standby**\n"
+                f"⏸️ **Stocks Strike Engine in Weekend Standby**\n"
                 f"• Today is **{day_name}** — Indian markets (NSE) are closed.\n"
                 f"• WebSocket connection bypassed.\n"
                 f"• Engine is sleeping in standby mode, awaiting {next_session_str} 09:14 IST open."
@@ -299,7 +299,7 @@ class SessionManager:
                     now_ist.strftime("%H:%M"),
                 )
                 self._notifier.info(
-                    f"⏳ **Nifty Strike Engine — Pre-Market Standby**\n"
+                    f"⏳ **Stocks Strike Engine — Pre-Market Standby**\n"
                     f"• Time: **{now_ist.strftime('%H:%M:%S')} IST**\n"
                     f"• Historical Pre-seed: **{len(self._candle_buffer)} candles loaded** ✅\n"
                     f"• Status: Service online & waiting for 09:14 IST morning briefing."
@@ -769,9 +769,9 @@ class SessionManager:
                 logger.debug("Error stopping ticker: %s", exc)
         now_ist = datetime.now(tz=IST)
         if is_market_hours(now_ist):
-            self._notifier.info("🛑 Nifty Strike Engine stopped during active market session.")
+            self._notifier.info("🛑 Stocks Strike Engine stopped during active market session.")
         else:
-            self._notifier.info("⏸️ Nifty Strike Engine stopped (Pre-market restart / standby).")
+            self._notifier.info("⏸️ Stocks Strike Engine stopped (Pre-market restart / standby).")
         self._notifier.stop()
 
     # ------------------------------------------------------------------

@@ -103,7 +103,7 @@ class DiscordNotifier:
         if expiry:
             fields.append(("Expiry", str(expiry), True))
         fields.extend([
-            ("NIFTY Spot", f"₹{spot:,.2f}", True),
+            ("Underlying Spot", f"₹{spot:,.2f}", True),
             ("Lot Size", f"{qty} units (1 lot)", True),
         ])
         if entry_price is not None:
@@ -148,7 +148,7 @@ class DiscordNotifier:
         if expiry:
             fields.append(("Expiry", str(expiry), True))
         fields.extend([
-            ("NIFTY Spot", f"₹{spot:,.2f}", True),
+            ("Underlying Spot", f"₹{spot:,.2f}", True),
             ("Lot Size", f"{qty} units (1 lot)", True),
         ])
         if entry_price is not None:
@@ -292,7 +292,7 @@ class DiscordNotifier:
             ("Broker Auth", f"User: `{user_id}` (Token Valid ✅)", True),
             ("Trading Mode", f"**{mode}** ({lot_size} units / 1 lot)", True),
             ("Cash Available", cash_str, True),
-            ("NIFTY Prev Close", prev_close_str, True),
+            ("Prev Close", prev_close_str, True),
             ("Daily Pivots", pivots_str, False),
             (
                 "Execution Parameters",
@@ -306,7 +306,7 @@ class DiscordNotifier:
 
         self._send(
             color=_COLOR["eod_exit"],
-            title="🛡️ Nifty Strike Engine — System Armed & Ready",
+            title="🛡️ Stocks Strike Engine — System Armed & Ready",
             fields=fields,
         )
 
@@ -324,13 +324,13 @@ class DiscordNotifier:
             ("Market Status", "Closed (15:30 IST)", True),
             ("Signals Evaluated", f"{signals_evaluated} candles", True),
             ("Trades Taken", trades_taken_str, False),
-            ("NIFTY Day Range", day_range_str, True),
+            ("Day Range", day_range_str, True),
             ("Bot Status", f"Entering standby until {next_session_str}", False),
         ]
 
         self._send(
             color=_COLOR["eod_exit"],
-            title="📊 Nifty Strike Engine — EOD Session Summary",
+            title="📊 Stocks Strike Engine — EOD Session Summary",
             fields=fields,
         )
 
@@ -357,7 +357,7 @@ class DiscordNotifier:
         ]
         self._send(
             color=_COLOR["holiday"],
-            title="🏖️ Nifty Strike Engine — Market Holiday Standby",
+            title="🏖️ Stocks Strike Engine — Market Holiday Standby",
             fields=fields,
         )
 
@@ -365,7 +365,7 @@ class DiscordNotifier:
         self,
         user_id: str,
         message: str = "Daily access token generated and saved to .env",
-        service_status: str = "Restarting nifty-strike-engine service to apply token",
+        service_status: str = "Restarting stocks-strike-engine service to apply token",
     ) -> None:
         """Sends an authentication success embed to Discord."""
         now_str = datetime.now(tz=IST).strftime("%H:%M:%S IST")
@@ -481,7 +481,7 @@ class DiscordNotifier:
                         for name, value, inline in fields
                     ],
                     "footer": {
-                        "text": f"Nifty Strike Engine • Mode: {'LIVE' if self._live else 'SIMULATION'}",
+                        "text": f"Stocks Strike Engine • Mode: {'LIVE' if self._live else 'SIMULATION'}",
                     },
                     "timestamp": datetime.now(tz=IST).isoformat(),
                 }

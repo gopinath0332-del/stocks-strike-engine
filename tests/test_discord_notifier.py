@@ -107,7 +107,7 @@ def test_morning_briefing_embed_format():
 
         mock_post.assert_called_once()
         embed = mock_post.call_args[1]["json"]["embeds"][0]
-        assert embed["title"] == "🛡️ Nifty Strike Engine — System Armed & Ready"
+        assert embed["title"] == "🛡️ Stocks Strike Engine — System Armed & Ready"
         field_dict = {f["name"]: f["value"] for f in embed["fields"]}
         assert "tql221" in field_dict["Broker Auth"]
         assert "125,000.50" in field_dict["Cash Available"]
@@ -135,13 +135,13 @@ def test_eod_summary_embed_format():
 
         mock_post.assert_called_once()
         embed = mock_post.call_args[1]["json"]["embeds"][0]
-        assert embed["title"] == "📊 Nifty Strike Engine — EOD Session Summary"
+        assert embed["title"] == "📊 Stocks Strike Engine — EOD Session Summary"
         field_dict = {f["name"]: f["value"] for f in embed["fields"]}
         assert field_dict["Date"] == "2026-11-09"
         assert field_dict["Market Status"] == "Closed (15:30 IST)"
         assert field_dict["Signals Evaluated"] == "75 candles"
         assert "No breakout met all 4 filter criteria" in field_dict["Trades Taken"]
-        assert "₹24,520.00 – ₹24,780.00" in field_dict["NIFTY Day Range"]
+        assert "₹24,520.00 – ₹24,780.00" in field_dict["Day Range"]
         assert "tomorrow 08:50 AM IST" in field_dict["Bot Status"]
 
 
@@ -226,7 +226,7 @@ def test_ce_entry_embed_format_with_expiry():
         field_dict = {f["name"]: f["value"] for f in embed["fields"]}
         assert field_dict["Contract"] == "NIFTY26NOV25250CE"
         assert field_dict["Expiry"] == "23-Nov-2026 (Rolled - Next Expiry)"
-        assert "25,344.45" in field_dict["NIFTY Spot"]
+        assert "25,344.45" in field_dict["Underlying Spot"]
         assert "263.25" in field_dict["Entry Premium"]
         assert "14.8%" in field_dict["Greeks (IV / Delta)"]
 
