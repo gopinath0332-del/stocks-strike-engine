@@ -74,6 +74,8 @@ def _load_yaml_settings(yaml_path: str | None = None) -> dict:
         parsed["lot_size"] = int(trade["lot_size"])
     if "max_trades_per_day" in trade:
         parsed["max_trades_per_day"] = int(trade["max_trades_per_day"])
+    if "max_open_positions" in trade:
+        parsed["max_open_positions"] = int(trade["max_open_positions"])
     if "product" in trade:
         parsed["product"] = str(trade["product"]).strip().upper()
 
@@ -201,6 +203,7 @@ class Settings(BaseSettings):
     # Trade settings
     lot_size: int
     max_trades_per_day: int
+    max_open_positions: int = 2
     product: str = "NRML"
     stocks: list[str] = []
 

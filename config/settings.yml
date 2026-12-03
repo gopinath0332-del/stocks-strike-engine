@@ -6,12 +6,16 @@
 trade:
   lot_size: 1 # Default placeholder; per-stock lot sizes are resolved from NFO instruments
   max_trades_per_day: 1 # Only 1 trade per day per stock — CE OR PE, never both
+  max_open_positions: 2 # Maximum concurrent open positions across the stock portfolio
   product: "NRML" # Order product type: NRML (recommended for 15:20 exit) or MIS (intraday)
 
 # Portfolio Stocks (selected from backtest ratings)
 stocks:
+  - "LT"
   - "DIVISLAB"
-  - "BSE"
+  - "MARUTI"
+  - "RELIANCE"
+  - "ICICIBANK"
 
 # Strike Selection
 strike_selection:
@@ -42,7 +46,7 @@ indicators:
 
 # Session Timing (IST)
 timing:
-  candle_interval_minutes: 15
+  candle_interval_minutes: 60
   positional: true # Hold positions overnight/multi-day until Supertrend flip (no intraday EOD exit)
   entry_cutoff_time: "15:15" # Allow entries up to 15:15 IST (last 15-min candle before close)
   eod_exit_time: "23:59" # Disabled when positional=true

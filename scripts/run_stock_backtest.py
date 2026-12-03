@@ -222,6 +222,7 @@ def backtest_single_stock(
                 "entry_time": row["datetime"],
                 "entry_spot": float(row["close"]),
                 "entry_bar_idx": idx,
+                "rsi": round(float(row["rsi"]), 1) if pd.notna(row["rsi"]) else 0.0,
             }
             engine.on_entry_filled("CE")
 
@@ -234,6 +235,7 @@ def backtest_single_stock(
                 "entry_time": row["datetime"],
                 "entry_spot": float(row["close"]),
                 "entry_bar_idx": idx,
+                "rsi": round(float(row["rsi"]), 1) if pd.notna(row["rsi"]) else 0.0,
             }
             engine.on_entry_filled("PE")
 
@@ -305,24 +307,28 @@ def backtest_single_stock(
 
         records.append({
             "symbol": symbol,
-            "date": tr["date"],
+            "date": str(tr["date"]),
             "option_type": tr["option_type"],
             "strike": strike,
-            "expiry": exp_d,
-            "entry_time": entry_dt,
+            "expiry": str(exp_d),
+            "entry_time": tr["entry_time"],
             "exit_time": exit_dt,
             "entry_spot": round(entry_spot, 2),
             "exit_spot": round(exit_spot, 2),
             "entry_prem": round(entry_prem, 2),
             "exit_prem": round(exit_prem, 2),
+            "opt_points": round(opt_pts, 2),
             "entry_delta": round(entry_delta, 3),
             "lot_size": lot_size,
             "lot_cost": round(lot_cost, 2),
             "fixed_pnl": f_net,
+            "pnl": f_net,
             "dyn_lots": lots,
             "dyn_pnl": d_net,
             "dyn_equity": round(dyn_equity, 2),
+            "holding_bars": int(tr.get("holding_bars", 1)),
             "nights_held": tr.get("nights_held", 0),
+            "rsi": tr.get("rsi", 0.0),
             "exit_reason": tr["exit_reason"],
         })
 

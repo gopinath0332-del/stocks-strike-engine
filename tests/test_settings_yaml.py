@@ -25,7 +25,7 @@ def test_yaml_settings_parsing() -> None:
     assert data["rsi_length"] == 14
     assert data["bb_length"] == 20
     assert data["bb_mult"] == 2.0
-    assert data["candle_interval_minutes"] == 15
+    assert data["candle_interval_minutes"] == 60
     assert data["positional"] is True
     assert data["entry_cutoff_time"] == "15:15"
     assert data["eod_exit_time"] == "23:59"
