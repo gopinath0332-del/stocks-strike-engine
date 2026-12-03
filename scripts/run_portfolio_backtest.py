@@ -239,19 +239,27 @@ def main() -> None:
     if tf_min != 15:
         os.makedirs(tmp_dir, exist_ok=True)
 
+    from datetime import date
+    stocks_5yr_dir = os.path.join(DATA_DIR, "stocks_5yr")
     all_trades: list[pd.DataFrame] = []
     for sym in cfg.stocks:
         meta = univ_map.get(sym)
         if not meta:
             print(f"Warning: {sym} not found in fo_stocks_universe.csv")
             continue
-        csv_15m = os.path.join(STOCKS_DIR, f"{sym}_15minute.csv")
-        if tf_min == 15:
-            target_csv = csv_15m
+        csv_5yr = os.path.join(stocks_5yr_dir, f"{sym}_{tf_min}minute.csv")
+        if os.path.exists(csv_5yr):
+            target_csv = csv_5yr
+            eval_start = date(2022, 1, 1)
         else:
-            rdf = resample_intraday(csv_15m, tf_min)
-            target_csv = os.path.join(tmp_dir, f"{sym}_{tf_min}minute.csv")
-            rdf.to_csv(target_csv, index=False)
+            csv_15m = os.path.join(STOCKS_DIR, f"{sym}_15minute.csv")
+            eval_start = date(2026, 1, 1)
+            if tf_min == 15:
+                target_csv = csv_15m
+            else:
+                rdf = resample_intraday(csv_15m, tf_min)
+                target_csv = os.path.join(tmp_dir, f"{sym}_{tf_min}minute.csv")
+                rdf.to_csv(target_csv, index=False)
 
         _, tdf = backtest_single_stock(
             symbol=sym,
@@ -262,6 +270,7 @@ def main() -> None:
             initial_capital=cfg.sizing_initial_capital,
             alloc_pct=cfg.sizing_alloc_pct,
             max_lots=cfg.sizing_max_lots,
+            start_date=eval_start,
         )
         if not tdf.empty:
             all_trades.append(tdf)

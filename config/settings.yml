@@ -9,13 +9,13 @@ trade:
   max_open_positions: 1 # Maximum concurrent open positions across the stock portfolio
   product: "NRML" # Order product type: NRML (recommended for 15:20 exit) or MIS (intraday)
 
-# Portfolio Stocks (selected from backtest ratings)
+# Portfolio Stocks (5-Year validated Top 5)
 stocks:
-  - "LT"
   - "DIVISLAB"
-  - "MARUTI"
-  - "RELIANCE"
-  - "ICICIBANK"
+  - "ANGELONE"
+  - "HAL"
+  - "APARINDS"
+  - "BSE"
 
 # Strike Selection
 strike_selection:
