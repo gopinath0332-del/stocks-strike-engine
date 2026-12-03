@@ -328,6 +328,49 @@ class StrikeSelector:
 
         return select_strike_by_delta_fallback(spot, option_type, target_delta=target_delta)
 
+    def check_liquidity(
+        self,
+        symbol: str,
+        max_spread_pct: float = 2.0,
+        min_volume: int = 1,
+    ) -> tuple[bool, str]:
+        """
+        Verify option contract liquidity & bid-ask spread via kite.quote().
+        Returns (is_liquid, reason).
+        """
+        if not self._kite:
+            return True, "No Kite client (skipped)"
+
+        key = f"NFO:{symbol}"
+        try:
+            resp = self._kite.quote([key])
+        except Exception as exc:
+            logger.warning("Liquidity check quote() failed for %s: %s", symbol, exc)
+            return True, f"Quote unavailable ({exc})"
+
+        if not isinstance(resp, dict) or key not in resp or not isinstance(resp[key], dict):
+            return True, "No quote data returned"
+
+        q = resp[key]
+        vol = int(q.get("volume") or 0)
+        if vol < min_volume:
+            return False, f"Zero/low volume ({vol} < {min_volume})"
+
+        depth = q.get("depth") or {}
+        buys = depth.get("buy") or []
+        sells = depth.get("sell") or []
+        best_bid = float(buys[0].get("price", 0.0)) if buys else 0.0
+        best_ask = float(sells[0].get("price", 0.0)) if sells else 0.0
+
+        if best_bid <= 0 or best_ask <= 0:
+            return False, f"Empty order book (bid={best_bid}, ask={best_ask})"
+
+        spread_pct = ((best_ask - best_bid) / best_ask) * 100.0
+        if spread_pct > max_spread_pct:
+            return False, f"Wide spread {spread_pct:.2f}% > {max_spread_pct:.2f}% (bid=₹{best_bid:.2f}, ask=₹{best_ask:.2f})"
+
+        return True, f"OK (vol={vol}, spread={spread_pct:.2f}%)"
+
     def select(
         self,
         spot: float,

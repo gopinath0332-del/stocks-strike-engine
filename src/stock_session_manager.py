@@ -257,6 +257,18 @@ class StockSessionManager:
         lot_size = int(inst["lot_size"]) if inst and inst.get("lot_size") else max(1, self._s.lot_size)
         expiry_dt = inst["expiry"] if inst and inst.get("expiry") else selector.last_selected_expiry
 
+        # Live Bid-Ask Spread & Liquidity Guard
+        is_liquid, liq_reason = selector.check_liquidity(
+            opt_sym,
+            max_spread_pct=float(getattr(self._s, "max_spread_pct", 2.0)),
+            min_volume=int(getattr(self._s, "min_option_volume", 1)),
+        )
+        if not is_liquid:
+            msg = f"⚠️ **Entry Skipped ({sym} {option_type}) — Illiquid Option**\n• Contract: `{opt_sym}`\n• Reason: {liq_reason}"
+            logger.warning(msg)
+            self._notify.info(msg)
+            return
+
         # Bind this stock's StrikeSelector & lot size into OrderManager
         self._order_mgr._strike_selector = selector
         self._order_mgr._base_qty = lot_size

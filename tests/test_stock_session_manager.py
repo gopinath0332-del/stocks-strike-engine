@@ -125,3 +125,43 @@ def test_max_open_positions_gate_and_expiry_exit(tmp_path) -> None:
     sm.evaluate_all_stocks(now_ist=expiry_now)
     assert sm._active_underlying is None
     assert sm._order_mgr.open_symbol is None
+
+
+def test_liquidity_spread_guard(tmp_path) -> None:
+    from src.strike_selector import StrikeSelector
+    kite = MagicMock()
+    sel = StrikeSelector(kite=kite, underlying="LT")
+
+    # 1. Tight spread & sufficient volume -> pass
+    kite.quote.return_value = {
+        "NFO:LT26DEC1200CE": {
+            "volume": 500,
+            "depth": {"buy": [{"price": 49.5}], "sell": [{"price": 50.0}]},
+        }
+    }
+    ok, reason = sel.check_liquidity("LT26DEC1200CE", max_spread_pct=2.0, min_volume=1)
+    assert ok is True
+    assert "OK" in reason
+
+    # 2. Wide spread (>2%) -> reject
+    kite.quote.return_value = {
+        "NFO:LT26DEC1200CE": {
+            "volume": 500,
+            "depth": {"buy": [{"price": 45.0}], "sell": [{"price": 50.0}]},
+        }
+    }
+    ok, reason = sel.check_liquidity("LT26DEC1200CE", max_spread_pct=2.0, min_volume=1)
+    assert ok is False
+    assert "Wide spread" in reason
+
+    # 3. Zero volume -> reject
+    kite.quote.return_value = {
+        "NFO:LT26DEC1200CE": {
+            "volume": 0,
+            "depth": {"buy": [{"price": 49.5}], "sell": [{"price": 50.0}]},
+        }
+    }
+    ok, reason = sel.check_liquidity("LT26DEC1200CE", max_spread_pct=2.0, min_volume=1)
+    assert ok is False
+    assert "Zero/low volume" in reason
+

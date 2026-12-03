@@ -89,6 +89,10 @@ def _load_yaml_settings(yaml_path: str | None = None) -> dict:
         parsed["strike_selection_mode"] = str(ss["mode"]).strip().upper()
     if "target_delta" in ss:
         parsed["target_delta"] = float(ss["target_delta"])
+    if "max_spread_pct" in ss:
+        parsed["max_spread_pct"] = float(ss["max_spread_pct"])
+    if "min_option_volume" in ss:
+        parsed["min_option_volume"] = int(ss["min_option_volume"])
 
     # Strategy & Database
     strat = doc.get("strategy", {})
@@ -210,6 +214,8 @@ class Settings(BaseSettings):
     # Strike selection
     strike_selection_mode: str = "DELTA"
     target_delta: float = 0.65
+    max_spread_pct: float = 2.0
+    min_option_volume: int = 1
 
     # Indicators
     st_atr_period: int

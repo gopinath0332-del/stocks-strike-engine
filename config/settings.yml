@@ -21,6 +21,8 @@ stocks:
 strike_selection:
   mode: "DELTA" # DELTA (target option |Delta|) or PREMIUM (1% of underlying spot)
   target_delta: 0.50 # Target |Delta| (0.50 ATM for tightest stock option spreads & Calmar 8.03)
+  max_spread_pct: 2.0 # Abort entry if option bid-ask spread % exceeds this threshold
+  min_option_volume: 1 # Abort entry if option contract has zero traded volume today
 
 # Strategy & Database
 strategy:
