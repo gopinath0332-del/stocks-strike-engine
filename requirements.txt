@@ -1,0 +1,12 @@
+kiteconnect>=5.0.1
+pandas>=2.0.0
+numpy>=1.24.0
+requests>=2.31.0
+pydantic-settings>=2.0.0
+python-dotenv>=1.0.0
+schedule>=1.2.0
+pytz>=2024.1
+firebase-admin>=6.0.0
+pyotp>=2.9.0
+PyYAML>=6.0.0
+playwright>=1.40.0
