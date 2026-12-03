@@ -49,8 +49,13 @@ class StateManager:
     Persists and recovers active trading state.
     """
 
-    def __init__(self, state_file: str = DEFAULT_STATE_FILE) -> None:
+    def __init__(
+        self,
+        state_file: str = DEFAULT_STATE_FILE,
+        allowed_prefixes: tuple[str, ...] = ("NIFTY",),
+    ) -> None:
         self.state_file = state_file
+        self.allowed_prefixes = allowed_prefixes
         dirname = os.path.dirname(self.state_file)
         if dirname:
             os.makedirs(dirname, exist_ok=True)
@@ -326,7 +331,7 @@ class StateManager:
                 qty = int(pos.get("quantity", 0))
                 sym = str(pos.get("tradingsymbol", ""))
                 product = str(pos.get("product", ""))
-                if qty > 0 and sym.startswith("NIFTY") and (sym.endswith("CE") or sym.endswith("PE")):
+                if qty > 0 and sym.startswith(self.allowed_prefixes) and (sym.endswith("CE") or sym.endswith("PE")):
                     logger.info("Found open broker position: %s (qty=%d product=%s)", sym, qty, product)
                     return pos
         except Exception as exc:
@@ -341,7 +346,7 @@ class StateManager:
             for pos in net_positions:
                 sym = str(pos.get("tradingsymbol", ""))
                 buy_qty = int(pos.get("day_buy_quantity") or pos.get("buy_quantity") or 0)
-                if buy_qty > 0 and sym.startswith("NIFTY") and (sym.endswith("CE") or sym.endswith("PE")):
+                if buy_qty > 0 and sym.startswith(self.allowed_prefixes) and (sym.endswith("CE") or sym.endswith("PE")):
                     logger.info("Found completed trade on broker today: %s (buy_qty=%d)", sym, buy_qty)
                     return True
         except Exception as exc:

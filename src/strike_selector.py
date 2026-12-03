@@ -373,6 +373,8 @@ def select_strike_by_delta_fallback(
 
     for offset in range(-1500, 1550, 50):
         k = atm + offset
+        if k <= 0:
+            continue
         d = abs(bs_delta(spot, k, T, DEFAULT_RISK_FREE_RATE, iv, is_call))
         diff = abs(d - target_delta)
         if diff < best_diff:

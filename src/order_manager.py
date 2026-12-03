@@ -78,6 +78,7 @@ class OrderManager:
         strike_selection_mode: str = "DELTA",
         target_delta: float = 0.65,
         product: str = KiteConnect.PRODUCT_MIS,
+        allowed_prefixes: tuple[str, ...] = ("NIFTY",),
     ) -> None:
         self._kite   = kite
         self._engine = signal_engine
@@ -93,6 +94,7 @@ class OrderManager:
         self._sizing_mode = sizing_mode.strip().upper()
         self._strike_selection_mode = strike_selection_mode.strip().upper()
         self._target_delta = float(target_delta)
+        self._allowed_prefixes = allowed_prefixes
         self._default_product = (product or KiteConnect.PRODUCT_MIS).strip().upper()
         self._strike_selector = StrikeSelector(kite=kite)
 
@@ -549,7 +551,7 @@ class OrderManager:
             for pos in net_positions:
                 qty = int(pos.get("quantity", 0))
                 sym = str(pos.get("tradingsymbol", ""))
-                if qty > 0 and sym.startswith("NIFTY") and (sym.endswith("CE") or sym.endswith("PE")):
+                if qty > 0 and sym.startswith(self._allowed_prefixes) and (sym.endswith("CE") or sym.endswith("PE")):
                     opt_type = "CE" if sym.endswith("CE") else "PE"
                     broker_product = str(pos.get("product") or KiteConnect.PRODUCT_MIS).upper()
                     fill = float(pos.get("average_price") or pos.get("buy_price") or 0.0)
@@ -590,7 +592,7 @@ class OrderManager:
             for pos in net_positions:
                 sym = str(pos.get("tradingsymbol", ""))
                 buy_qty = int(pos.get("day_buy_quantity") or pos.get("buy_quantity") or 0)
-                if buy_qty > 0 and sym.startswith("NIFTY") and (sym.endswith("CE") or sym.endswith("PE")):
+                if buy_qty > 0 and sym.startswith(self._allowed_prefixes) and (sym.endswith("CE") or sym.endswith("PE")):
                     self._engine.restore_state(
                         position=None,
                         trade_today=1,

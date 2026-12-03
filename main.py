@@ -38,9 +38,9 @@ def main() -> None:
     # Initialize full logging infrastructure with level from settings
     setup_logger(settings.log_level)
 
-    from src.session_manager import SessionManager
+    from src.stock_session_manager import StockSessionManager
 
-    manager = SessionManager(settings)
+    manager = StockSessionManager(settings)
 
     # Graceful shutdown on SIGINT / SIGTERM (Ctrl-C or systemd stop)
     def _shutdown(signum, frame):  # noqa: ANN001
@@ -53,9 +53,10 @@ def main() -> None:
 
     logger.info("=" * 60)
     logger.info("  Stocks Strike Engine")
-    logger.info("  Mode : %s", "LIVE" if settings.live_order_placement else "SIMULATION")
-    logger.info("  Lot  : %d units", settings.lot_size)
-    logger.info("  TF   : %dm", settings.candle_interval_minutes)
+    logger.info("  Mode   : %s", "LIVE" if settings.live_order_placement else "SIMULATION")
+    logger.info("  Stocks : %s", ", ".join(settings.stocks))
+    logger.info("  TF     : %dm (%s)", settings.candle_interval_minutes, "Positional" if settings.positional else "Intraday")
+    logger.info("  MaxPos : %d", settings.max_open_positions)
     logger.info("=" * 60)
 
     manager.run()
