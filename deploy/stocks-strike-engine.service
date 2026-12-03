@@ -1,0 +1,28 @@
+# deploy/stocks-strike-engine.service
+# ===================================
+# Systemd service file for running Stocks Strike Engine as user pi
+# on a Raspberry Pi production server.
+
+[Unit]
+Description=Stocks Strike Engine — Positional Options Buying Bot
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/stocks-strike-engine
+ExecStart=/home/pi/stocks-strike-engine/venv/bin/python main.py
+Restart=always
+RestartSec=10
+KillMode=process
+TimeoutStopSec=30
+EnvironmentFile=/home/pi/stocks-strike-engine/.env
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=stocks-strike-engine
+
+[Install]
+WantedBy=multi-user.target
