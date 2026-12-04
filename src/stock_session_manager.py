@@ -53,6 +53,7 @@ from src.state_manager import StateManager
 from src.strike_selector import StrikeSelector
 
 logger = logging.getLogger(__name__)
+signal_logger = logging.getLogger("signals")
 
 # Hourly bar close poll targets (IST) + 15:15 expiry-day check
 HOURLY_POLL_TIMES: tuple[time, ...] = (
@@ -328,6 +329,7 @@ class StockSessionManager:
             self.resolve_stock_tokens()
 
         self._cycles_evaluated += 1
+        evaluated_count = 0
         max_open = int(getattr(self._s, "max_open_positions", 1))
 
         for sym in self._stocks:
@@ -387,6 +389,25 @@ class StockSessionManager:
                 "s1": float(latest["s1"]) if pd.notna(latest["s1"]) else None,
             }
             signal = ctx["engine"].evaluate(candle, indicators)
+            evaluated_count += 1
+
+            trend_str = "BULL" if indicators["bull_trend"] else ("BEAR" if indicators["bear_trend"] else "FLAT")
+            sig_str = (
+                "CE_ENTRY" if signal.ce_entry else
+                "PE_ENTRY" if signal.pe_entry else
+                f"EXIT({signal.exit_reason})" if (signal.exit_ce or signal.exit_pe) else
+                "NONE"
+            )
+            rsi_s = f"{indicators['rsi']:.2f}" if indicators["rsi"] is not None else "NA"
+            r1_s = f"{indicators['r1']:.2f}" if indicators["r1"] is not None else "NA"
+            s1_s = f"{indicators['s1']:.2f}" if indicators["s1"] is not None else "NA"
+            ubb_s = f"{indicators['upper_bb']:.2f}" if indicators["upper_bb"] is not None else "NA"
+            lbb_s = f"{indicators['lower_bb']:.2f}" if indicators["lower_bb"] is not None else "NA"
+            signal_logger.info(
+                "%s | bar=%s | close=%.2f | %s | RSI=%s | R1=%s S1=%s | BB=[%s,%s] | sig=%s",
+                sym, latest_dt.strftime("%Y-%m-%d %H:%M"), candle.close,
+                trend_str, rsi_s, r1_s, s1_s, lbb_s, ubb_s, sig_str,
+            )
 
             if (signal.exit_ce or signal.exit_pe) and self._active_underlying == sym:
                 self._exit_position(sym, signal.exit_reason, candle.close, candle.timestamp)
@@ -400,6 +421,11 @@ class StockSessionManager:
                     continue
                 otype = "CE" if signal.ce_entry else "PE"
                 self._enter_position(sym, otype, candle.close, candle.timestamp, indicators)
+
+        logger.info(
+            "Hourly poll cycle #%d completed (%d/%d stocks evaluated).",
+            self._cycles_evaluated, evaluated_count, len(self._stocks),
+        )
 
     def start(self) -> None:
         """Start the 1-hour HTTP polling trading session."""
@@ -460,10 +486,13 @@ class StockSessionManager:
                 )
                 break
 
-            for poll_t in HOURLY_POLL_TIMES:
-                if poll_t not in fired_today and now_ist.time() >= poll_t:
-                    fired_today.add(poll_t)
-                    self.evaluate_all_stocks(now_ist)
+            due_polls = [
+                poll_t for poll_t in HOURLY_POLL_TIMES
+                if poll_t not in fired_today and now_ist.time() >= poll_t
+            ]
+            if due_polls:
+                fired_today.update(due_polls)
+                self.evaluate_all_stocks(now_ist)
 
             _time.sleep(5)
 
