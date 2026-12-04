@@ -532,3 +532,24 @@ def _fmt_time(dt: datetime) -> str:
     except Exception:
         ist_dt = dt
     return ist_dt.strftime("%H:%M IST")
+
+
+class DiscordErrorLogHandler(logging.Handler):
+    """Logging handler that forwards all ERROR/CRITICAL log records to Discord."""
+
+    _IGNORED_PREFIXES = ("src.discord_notifier", "urllib3", "requests")
+
+    def __init__(self, notifier: DiscordNotifier, level: int = logging.ERROR) -> None:
+        super().__init__(level=level)
+        self._notifier = notifier
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.levelno < self.level or record.name.startswith(self._IGNORED_PREFIXES):
+            return
+        try:
+            msg = f"[{record.levelname}] [{record.name}:{record.lineno}] {record.getMessage()}"
+            if len(msg) > 1000:
+                msg = msg[:997] + "..."
+            self._notifier.error(msg)
+        except Exception:
+            self.handleError(record)

@@ -165,3 +165,80 @@ def test_liquidity_spread_guard(tmp_path) -> None:
     assert ok is False
     assert "Zero/low volume" in reason
 
+
+def test_morning_restart_at_0930_when_started_before_0930(tmp_path, monkeypatch) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.enforce_market_hours = True
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"instrument_type": "EQ", "tradingsymbol": "LT", "instrument_token": 111},
+        {"instrument_type": "EQ", "tradingsymbol": "ICICIBANK", "instrument_token": 222},
+    ]
+    kite.positions.return_value = {"net": []}
+    kite.profile.return_value = {"user_id": "TESTUSER"}
+    notifier = MagicMock()
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=notifier,
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+
+    # 2026-12-04 is a Friday (trading day)
+    times = iter([
+        datetime(2026, 12, 4, 0, 43, 33, tzinfo=IST),  # startup before 09:30
+        datetime(2026, 12, 4, 9, 29, 55, tzinfo=IST),  # first loop tick
+        datetime(2026, 12, 4, 9, 30, 1, tzinfo=IST),   # crossed 09:30 -> should exit for restart
+    ])
+    fake_dt = MagicMock(wraps=datetime)
+    fake_dt.now.side_effect = lambda tz=None: next(times)
+    monkeypatch.setattr("src.stock_session_manager.datetime", fake_dt)
+    monkeypatch.setattr("src.stock_session_manager._time.sleep", lambda _: None)
+    monkeypatch.setattr("src.stock_session_manager.is_market_holiday", lambda _: False)
+
+    sm.start()
+
+    assert sm._running is False
+    notifier.morning_briefing.assert_called_once()
+    notifier.eod_summary.assert_not_called()
+    notifier.flush.assert_called_once()
+    notifier.stop.assert_called_once()
+
+
+def test_no_morning_restart_when_started_after_0930(tmp_path, monkeypatch) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.enforce_market_hours = True
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"instrument_type": "EQ", "tradingsymbol": "LT", "instrument_token": 111},
+        {"instrument_type": "EQ", "tradingsymbol": "ICICIBANK", "instrument_token": 222},
+    ]
+    kite.positions.return_value = {"net": []}
+    kite.profile.return_value = {"user_id": "TESTUSER"}
+    notifier = MagicMock()
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=notifier,
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+
+    # Started at 09:30:10 (after 09:30 restart), then reaches EOD 15:30
+    times = iter([
+        datetime(2026, 12, 4, 9, 30, 10, tzinfo=IST),  # startup after 09:30
+        datetime(2026, 12, 4, 9, 30, 15, tzinfo=IST),  # stays running
+        datetime(2026, 12, 4, 15, 30, 1, tzinfo=IST),  # EOD summary
+    ])
+    fake_dt = MagicMock(wraps=datetime)
+    fake_dt.now.side_effect = lambda tz=None: next(times)
+    monkeypatch.setattr("src.stock_session_manager.datetime", fake_dt)
+    monkeypatch.setattr("src.stock_session_manager._time.sleep", lambda _: None)
+    monkeypatch.setattr("src.stock_session_manager.is_market_holiday", lambda _: False)
+
+    sm.start()
+
+    notifier.morning_briefing.assert_called_once()
+    notifier.eod_summary.assert_called_once()
+

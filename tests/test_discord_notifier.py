@@ -231,4 +231,55 @@ def test_ce_entry_embed_format_with_expiry():
         assert "14.8%" in field_dict["Greeks (IV / Delta)"]
 
 
+def test_discord_error_log_handler_forwards_errors_only():
+    import logging
+    from src.discord_notifier import DiscordErrorLogHandler
+
+    mock_notifier = MagicMock()
+    handler = DiscordErrorLogHandler(mock_notifier)
+
+    # ERROR record from application logger -> forwarded
+    err_rec = logging.LogRecord(
+        name="src.stock_session_manager",
+        level=logging.ERROR,
+        pathname="stock_session_manager.py",
+        lineno=331,
+        msg="HTTP historical_data failed for %s: %s",
+        args=("DIVISLAB", "Incorrect `api_key` or `access_token`."),
+        exc_info=None,
+    )
+    handler.handle(err_rec)
+    mock_notifier.error.assert_called_once()
+    sent_msg = mock_notifier.error.call_args[0][0]
+    assert "DIVISLAB" in sent_msg
+    assert "Incorrect `api_key` or `access_token`." in sent_msg
+
+    # WARNING record -> ignored (handler level is ERROR)
+    mock_notifier.reset_mock()
+    warn_rec = logging.LogRecord(
+        name="src.stock_session_manager",
+        level=logging.WARNING,
+        pathname="stock_session_manager.py",
+        lineno=100,
+        msg="Minor warning",
+        args=(),
+        exc_info=None,
+    )
+    handler.handle(warn_rec)
+    mock_notifier.error.assert_not_called()
+
+    # ERROR record from src.discord_notifier -> ignored to prevent recursion
+    self_rec = logging.LogRecord(
+        name="src.discord_notifier",
+        level=logging.ERROR,
+        pathname="discord_notifier.py",
+        lineno=500,
+        msg="Webhook failed",
+        args=(),
+        exc_info=None,
+    )
+    handler.handle(self_rec)
+    mock_notifier.error.assert_not_called()
+
+
 

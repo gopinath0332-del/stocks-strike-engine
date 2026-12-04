@@ -34,7 +34,7 @@ except Exception:
 
 from config.settings import Settings
 from src.candle_builder import Candle
-from src.discord_notifier import DiscordNotifier
+from src.discord_notifier import DiscordErrorLogHandler, DiscordNotifier
 from src.firestore_service import FirestoreService
 from src.greeks import calculate_greeks
 from src.indicators import apply_all
@@ -62,6 +62,7 @@ HOURLY_POLL_TIMES: tuple[time, ...] = (
     time(14, 15, 5),
     time(15, 15, 5),
 )
+MORNING_REFRESH_TIME: time = time(9, 30, 0)
 
 
 class StockSessionManager:
@@ -84,6 +85,12 @@ class StockSessionManager:
             webhook_url=settings.discord_webhook_url,
             live_order_placement=settings.live_order_placement,
         )
+        root_logger = logging.getLogger()
+        for existing in list(root_logger.handlers):
+            if isinstance(existing, DiscordErrorLogHandler):
+                root_logger.removeHandler(existing)
+        self._error_log_handler = DiscordErrorLogHandler(self._notify)
+        root_logger.addHandler(self._error_log_handler)
         self._stocks = [s.upper().strip() for s in (settings.stocks or []) if s.strip()]
         allowed_prefixes = tuple(self._stocks) if self._stocks else ("NIFTY",)
         self._state_manager = state_manager or StateManager(allowed_prefixes=allowed_prefixes)
@@ -415,9 +422,25 @@ class StockSessionManager:
 
         self._running = True
         fired_today: set[time] = set()
+        started_at = now_ist
+        started_before_refresh = started_at.time() < MORNING_REFRESH_TIME
 
         while self._running:
             now_ist = datetime.now(tz=IST)
+            if (
+                self._s.enforce_market_hours
+                and (started_before_refresh or now_ist.date() > started_at.date())
+                and now_ist.time() >= MORNING_REFRESH_TIME
+            ):
+                logger.info(
+                    "Reached %s IST morning token-refresh boundary (started at %s). "
+                    "Exiting cleanly so systemd restarts with fresh credentials.",
+                    MORNING_REFRESH_TIME.strftime("%H:%M"),
+                    started_at.strftime("%Y-%m-%d %H:%M:%S"),
+                )
+                self.stop()
+                return
+
             if self._s.enforce_market_hours and now_ist.time() >= time(15, 30):
                 self._notify.eod_summary(
                     date_str=str(now_ist.date()),
@@ -440,5 +463,6 @@ class StockSessionManager:
 
     def stop(self) -> None:
         self._running = False
+        logging.getLogger().removeHandler(self._error_log_handler)
         self._notify.flush(timeout=3.0)
         self._notify.stop(timeout=1.0)
