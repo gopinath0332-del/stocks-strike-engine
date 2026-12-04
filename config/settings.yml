@@ -50,6 +50,7 @@ indicators:
 timing:
   candle_interval_minutes: 60
   positional: true # Hold positions overnight/multi-day until Supertrend flip (no intraday EOD exit)
+  exit_days_before_expiry: 1 # Force-close positional trades N trading days before expiry at 15:15 IST (avoids physical margin & illiquidity)
   entry_cutoff_time: "15:15" # Allow entries up to 15:15 IST (last 15-min candle before close)
   eod_exit_time: "23:59" # Disabled when positional=true
   enforce_market_hours: true # Bypass WebSocket on weekends and outside 09:14-15:30 IST

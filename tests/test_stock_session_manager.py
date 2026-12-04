@@ -120,9 +120,9 @@ def test_max_open_positions_gate_and_expiry_exit(tmp_path) -> None:
     assert sm._active_underlying == "LT"
     assert sm._order_mgr.open_symbol == "LT26DEC1200CE"
 
-    # Simulate expiry day at 15:15 IST -> should force-close LT position
-    expiry_now = datetime(2026, 12, 29, 15, 16, tzinfo=IST)
-    sm.evaluate_all_stocks(now_ist=expiry_now)
+    # Simulate 1 trading day before expiry (2026-12-28, Mon) at 15:16 IST -> should force-close LT position
+    expiry_minus_1 = datetime(2026, 12, 28, 15, 16, tzinfo=IST)
+    sm.evaluate_all_stocks(now_ist=expiry_minus_1)
     assert sm._active_underlying is None
     assert sm._order_mgr.open_symbol is None
 
@@ -241,4 +241,21 @@ def test_no_morning_restart_when_started_after_0930(tmp_path, monkeypatch) -> No
 
     notifier.morning_briefing.assert_called_once()
     notifier.eod_summary.assert_called_once()
+
+
+def test_expiry_minus_1_rollover_to_next_month() -> None:
+    from src.strike_selector import StrikeSelector
+    kite = MagicMock()
+    exp1 = date(2026, 12, 29)  # Tuesday
+    exp2 = date(2027, 1, 26)   # Next month
+    kite.instruments.return_value = [
+        {"name": "HAL", "tradingsymbol": "HAL26DEC5000CE", "instrument_type": "CE", "strike": 5000.0, "expiry": exp1, "lot_size": 150},
+        {"name": "HAL", "tradingsymbol": "HAL27JAN5000CE", "instrument_type": "CE", "strike": 5000.0, "expiry": exp2, "lot_size": 150},
+    ]
+    sel = StrikeSelector(kite=kite, underlying="HAL")
+
+    # On 2026-12-24 (Thu, >1 trading day before 2026-12-29), keeps current expiry
+    assert sel.get_target_expiry(current_date=date(2026, 12, 24), roll_if_today=True, roll_days_before=1) == exp1
+    # On 2026-12-28 (Mon, 1 trading day before 2026-12-29), rolls to next expiry
+    assert sel.get_target_expiry(current_date=date(2026, 12, 28), roll_if_today=True, roll_days_before=1) == exp2
 

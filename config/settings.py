@@ -139,6 +139,8 @@ def _load_yaml_settings(yaml_path: str | None = None) -> dict:
         parsed["candle_interval_minutes"] = int(timing["candle_interval_minutes"])
     if "positional" in timing:
         parsed["positional"] = bool(timing["positional"])
+    if "exit_days_before_expiry" in timing:
+        parsed["exit_days_before_expiry"] = int(timing["exit_days_before_expiry"])
     if "entry_cutoff_time" in timing:
         parsed["entry_cutoff_time"] = str(timing["entry_cutoff_time"]).strip()
     if "eod_exit_time" in timing:
@@ -231,6 +233,7 @@ class Settings(BaseSettings):
     # Timing
     candle_interval_minutes: int
     positional: bool = True
+    exit_days_before_expiry: int = 1
     entry_cutoff_time: str
     eod_exit_time: str
     enforce_market_hours: bool = True

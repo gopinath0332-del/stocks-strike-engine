@@ -24,6 +24,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from src.greeks import DEFAULT_RISK_FREE_RATE, bs_delta, bs_price, calculate_greeks
+from src.market_calendar import get_previous_trading_day
 
 if TYPE_CHECKING:
     from kiteconnect import KiteConnect
@@ -135,8 +136,9 @@ class StrikeSelector:
         self,
         current_date: datetime.date | None = None,
         roll_if_today: bool = True,
+        roll_days_before: int = 0,
     ) -> datetime.date | None:
-        """Find the target weekly expiry date from active Kite instruments."""
+        """Find the target expiry date from active Kite instruments."""
         instruments = self.get_instruments()
         today = current_date or datetime.date.today()
 
@@ -151,8 +153,16 @@ class StrikeSelector:
             return None
 
         earliest = valid_expiries[0]
-        if earliest == today and roll_if_today and len(valid_expiries) > 1:
-            logger.info("Today is expiry day (%s). Rolling to next expiry (%s).", earliest, valid_expiries[1])
+        roll_cutoff = (
+            get_previous_trading_day(earliest, steps=roll_days_before, auto_sync=False)
+            if roll_days_before > 0
+            else earliest
+        )
+        if today >= roll_cutoff and roll_if_today and len(valid_expiries) > 1:
+            logger.info(
+                "Approaching/on expiry (%s, cutoff=%s). Rolling to next expiry (%s).",
+                earliest, roll_cutoff, valid_expiries[1],
+            )
             self._last_rolled = True
             self._last_selected_expiry = valid_expiries[1]
             return valid_expiries[1]
@@ -168,10 +178,15 @@ class StrikeSelector:
         strike_range: float | None = None,
         current_date: datetime.date | None = None,
         roll_if_today: bool = True,
+        roll_days_before: int = 0,
     ) -> tuple[datetime.date | None, dict[str, dict[str, Any]], dict[str, Any]]:
         """Fetch target expiry, candidate instrument map, and live Kite LTPs."""
         instruments = self.get_instruments()
-        target_expiry = self.get_target_expiry(current_date=current_date, roll_if_today=roll_if_today)
+        target_expiry = self.get_target_expiry(
+            current_date=current_date,
+            roll_if_today=roll_if_today,
+            roll_days_before=roll_days_before,
+        )
 
         if not instruments or not target_expiry or not self._kite:
             return target_expiry, {}, {}
@@ -201,6 +216,7 @@ class StrikeSelector:
         option_type: str,
         current_date: datetime.date | None = None,
         roll_if_today: bool = True,
+        roll_days_before: int = 0,
     ) -> tuple[str, float]:
         """
         Scans candidate option contracts and picks the one with LTP closest to 1% of spot.
@@ -216,7 +232,11 @@ class StrikeSelector:
 
         target_premium = round(spot * 0.01, 2)
         _, sym_map, ltp_data = self._fetch_candidate_ltps(
-            spot, option_type, current_date=current_date, roll_if_today=roll_if_today
+            spot,
+            option_type,
+            current_date=current_date,
+            roll_if_today=roll_if_today,
+            roll_days_before=roll_days_before,
         )
         if not ltp_data:
             fallback_sym = select_strike_fallback(spot, option_type)
@@ -260,6 +280,7 @@ class StrikeSelector:
         current_date: datetime.date | None = None,
         now_dt: datetime.datetime | None = None,
         roll_if_today: bool = True,
+        roll_days_before: int = 0,
     ) -> tuple[str, float]:
         """
         Scans candidate option contracts, computes Black-Scholes Delta from live LTP,
@@ -275,7 +296,11 @@ class StrikeSelector:
             raise ValueError(f"option_type must be 'CE' or 'PE', got '{option_type}'")
 
         target_expiry, sym_map, ltp_data = self._fetch_candidate_ltps(
-            spot, option_type, current_date=current_date, roll_if_today=roll_if_today
+            spot,
+            option_type,
+            current_date=current_date,
+            roll_if_today=roll_if_today,
+            roll_days_before=roll_days_before,
         )
         if not ltp_data or not target_expiry:
             return select_strike_by_delta_fallback(spot, option_type, target_delta=target_delta)
@@ -380,11 +405,16 @@ class StrikeSelector:
         current_date: datetime.date | None = None,
         now_dt: datetime.datetime | None = None,
         roll_if_today: bool = True,
+        roll_days_before: int = 0,
     ) -> tuple[str, float]:
         """Dispatch strike selection according to configured mode ('DELTA' or 'PREMIUM')."""
         if mode.strip().upper() == "PREMIUM":
             return self.select_by_premium(
-                spot, option_type, current_date=current_date, roll_if_today=roll_if_today
+                spot,
+                option_type,
+                current_date=current_date,
+                roll_if_today=roll_if_today,
+                roll_days_before=roll_days_before,
             )
         return self.select_by_delta(
             spot,
@@ -393,6 +423,7 @@ class StrikeSelector:
             current_date=current_date,
             now_dt=now_dt,
             roll_if_today=roll_if_today,
+            roll_days_before=roll_days_before,
         )
 
 

@@ -355,6 +355,27 @@ def get_next_trading_day(
     return next_d
 
 
+def get_previous_trading_day(
+    dt: datetime | date,
+    steps: int = 1,
+    custom_holidays: Any = None,
+    auto_sync: bool = True,
+) -> date:
+    """
+    Returns the date of the valid trading day ``steps`` trading days before dt.
+    If steps <= 0, returns dt as a date.
+    """
+    cur_date = dt.date() if isinstance(dt, datetime) else dt
+    if steps <= 0:
+        return cur_date
+    prev_d = cur_date
+    for _ in range(steps):
+        prev_d -= timedelta(days=1)
+        while not is_trading_day(prev_d, custom_holidays=custom_holidays, auto_sync=auto_sync):
+            prev_d -= timedelta(days=1)
+    return prev_d
+
+
 def is_market_hours(
     dt: datetime,
     custom_holidays: Any = None,

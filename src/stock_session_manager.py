@@ -42,6 +42,7 @@ from src.kite_auth import build_authenticated_kite
 from src.market_calendar import (
     get_holiday_name,
     get_next_trading_day,
+    get_previous_trading_day,
     is_market_holiday,
     is_weekend,
 )
@@ -251,6 +252,7 @@ class StockSessionManager:
         """Select ATM/Delta strike for `sym` and place/simulate the buy order."""
         ctx = self._per_stock[sym]
         selector: StrikeSelector = ctx["selector"]
+        days_before = max(0, int(getattr(self._s, "exit_days_before_expiry", 1)))
         opt_sym, opt_ltp = selector.select(
             spot=spot,
             option_type=option_type,
@@ -259,6 +261,7 @@ class StockSessionManager:
             current_date=candle_time.astimezone(IST).date(),
             now_dt=candle_time,
             roll_if_today=True,
+            roll_days_before=days_before,
         )
         inst = selector.get_instrument(opt_sym)
         lot_size = int(inst["lot_size"]) if inst and inst.get("lot_size") else max(1, self._s.lot_size)
@@ -344,16 +347,23 @@ class StockSessionManager:
             latest_dt = latest["datetime"]
             ctx = self._per_stock[sym]
 
-            # Positional safety: Expiry Day Exit at 15:15 IST
+            # Positional safety: force-close N trading days before expiry at 15:15 IST
             if (
                 self._active_underlying == sym
                 and self._active_expiry is not None
-                and now_ist.date() >= self._active_expiry
                 and now_ist.time() >= time(15, 15)
             ):
-                self._exit_position(sym, "Expiry Day Exit", float(latest["close"]), now_ist)
-                ctx["last_dt"] = latest_dt
-                continue
+                days_before = max(0, int(getattr(self._s, "exit_days_before_expiry", 1)))
+                force_exit_date = (
+                    get_previous_trading_day(self._active_expiry, steps=days_before, auto_sync=False)
+                    if days_before > 0
+                    else self._active_expiry
+                )
+                if now_ist.date() >= force_exit_date:
+                    reason = f"Expiry-{days_before} Day Exit" if days_before > 0 else "Expiry Day Exit"
+                    self._exit_position(sym, reason, float(latest["close"]), now_ist)
+                    ctx["last_dt"] = latest_dt
+                    continue
 
             if ctx["last_dt"] is not None and latest_dt <= ctx["last_dt"]:
                 continue

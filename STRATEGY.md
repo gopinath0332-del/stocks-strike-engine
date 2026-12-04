@@ -11,7 +11,7 @@ This document details the signal generation, indicator calculations, strike sele
 | **Strategy Name** | `STOCK_OPTIONS_BUY_V9` | Momentum breakout option buying |
 | **Universe** | `DIVISLAB`, `ANGELONE`, `HAL`, `APARINDS`, `BSE` | Top 5 F&O stocks (5-year backtest validated) |
 | **Candle Timeframe** | `60` minutes (1-hour) | Evaluated at fixed NSE bar closes (`:15:05` IST) |
-| **Execution Style** | Positional (`positional: true`, `product: NRML`) | Multi-day holding until Supertrend flip or expiry |
+| **Execution Style** | Positional (`positional: true`, `product: NRML`) | Multi-day holding until Supertrend flip or 1 trading day before expiry |
 | **Portfolio Concurrency** | `max_open_positions: 1` | At most 1 open option position across all stocks |
 | **Daily Limit** | `max_trades_per_day: 1` | At most 1 entry (CE or PE) per stock per day |
 | **Entry Cutoff** | `15:15` IST | No new entries at or after `15:15` IST |
@@ -72,8 +72,9 @@ Triggered when **all** of the following hold on a closed 1-hour candle:
 1. **Supertrend Flip Exit (`ST Flip Exit`)**:
    - Holding **CE** and `bear_trend == True` $\rightarrow$ exit CE.
    - Holding **PE** and `bull_trend == True` $\rightarrow$ exit PE.
-2. **Expiry Day Force-Exit (`Expiry Day Exit`)**:
-   - In `StockSessionManager.evaluate_all_stocks()`, if `now_ist.date() >= active_expiry` and `now_ist.time() >= 15:15` IST, the active positional option is force-closed before market close.
+2. **Expiry-1 Day Force-Exit (`Expiry-1 Day Exit`)**:
+   - Controlled by `exit_days_before_expiry: 1` in `config/settings.yml`.
+   - In `StockSessionManager.evaluate_all_stocks()`, if `now_ist.date() >= prev_trading_day(active_expiry)` and `now_ist.time() >= 15:15` IST, the active positional option is force-closed **1 trading day before expiry** to avoid Zerodha's expiry-day physical delivery margin spikes, RMS square-off charges, and thin expiry-day liquidity.
 3. *(Intraday EOD exit at `eod_exit_time` is bypassed when `positional: true`.)*
 
 ---
@@ -85,7 +86,7 @@ When an entry signal fires for an underlying stock (e.g., `HAL`), `StrikeSelecto
 ### Step 1: Target Expiry Resolution (`get_target_expiry`)
 - Fetches `NFO` instruments from Kite (cached per day) filtered to `name == underlying` and `instrument_type in ("CE", "PE")`.
 - Finds sorted valid expiries $\ge \text{today}$.
-- **Expiry-Day Roll (`roll_if_today=True`)**: If the earliest expiry equals today and a later expiry exists, it automatically rolls to the **next** expiry contract to avoid expiry-day gamma/settlement risk.
+- **Expiry-1 Day Roll (`roll_if_today=True`, `roll_days_before=1`)**: If `today >= prev_trading_day(earliest)` (1 trading day before expiry or on expiry day) and a later expiry exists, it automatically rolls to the **next** month's expiry contract so new entries aren't immediately force-closed.
 
 ### Step 2: Candidate Strike Filtering (`_fetch_candidate_ltps`)
 - Filters contracts matching `target_expiry` and `option_type` (`CE` or `PE`) within a strike window around spot:
@@ -133,3 +134,19 @@ Before placing or simulating an order, `StockSessionManager._enter_position()` r
 - **Sizing Mode (`sizing.mode`)**:
   - `FIXED` (default): Trades `base_lots` (`1` lot $\times$ stock's `lot_size`).
   - `DYNAMIC`: Scales lots between `base_lots` (`1`) and `max_lots` (`10`) using `alloc_pct` (`0.35`), `profit_step_per_lot` (`40000`), `min_trades_per_scale` (`40`), and `step_down_dd_pct` (`12.0%` drawdown step-down).
+
+---
+
+## 7. Backtest Comparison: Expiry Day vs. 1 Trading Day Before Expiry
+
+5-year portfolio backtest (`2022-01-04` to `2026-11-26`, `DIVISLAB`, `ANGELONE`, `HAL`, `APARINDS`, `BSE`, `₹1,00,000` initial capital, `max_open_positions=1`, Black-Scholes option pricing with `0.5%` slippage + brokerage/STT):
+
+| Metric | Expiry Day (`15:15`) | 1 Trading Day Before Expiry (`15:15`) |
+| :--- | :---: | :---: |
+| **Trades Taken** | `196` | `187` |
+| **Win Rate** | `35.71%` | **`39.57%`** |
+| **Profit Factor** | `1.50` | **`1.69`** |
+| **Net P&L** | `₹4,37,797` | **`₹5,51,248`** |
+| **ROI** | `437.80%` | **`551.25%`** |
+| **Max Drawdown (%)** | `24.68%` | **`19.91%`** |
+| **Calmar Ratio** | `3.52` | **`3.84`** |
