@@ -133,9 +133,16 @@ def main() -> None:
     out_ratings = os.path.join(DATA_DIR, "stock_backtest_ratings_5yr.csv")
     res_df.to_csv(out_ratings, index=False)
     if all_trades:
-        pd.concat(all_trades, ignore_index=True).to_csv(
-            os.path.join(DATA_DIR, "stock_backtest_trades_5yr.csv"), index=False
+        trades_5yr_csv = os.path.join(DATA_DIR, "stock_backtest_trades_5yr.csv")
+        pd.concat(all_trades, ignore_index=True).to_csv(trades_5yr_csv, index=False)
+        from scripts.generate_html_report import generate_report
+        out_html = os.path.join(DATA_DIR, "stock_backtest_5yr_report.html")
+        generate_report(
+            csv_path=trades_5yr_csv,
+            html_path=out_html,
+            timeframe_label="60minute (5Y POSITIONAL)",
         )
+        print(f"Saved HTML report to: {out_html}")
 
     print("\n" + "=" * 130)
     print(f"  5-YEAR STOCK OPTIONS BACKTEST RATINGS (2022-2026 | POSITIONAL 60min | Delta {cfg.target_delta:.2f} | Capital: ₹{cfg.sizing_initial_capital:,.0f})")

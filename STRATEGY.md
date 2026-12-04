@@ -9,7 +9,7 @@ This document details the signal generation, indicator calculations, strike sele
 | Parameter | Value (`config/settings.yml`) | Description |
 | :--- | :--- | :--- |
 | **Strategy Name** | `STOCK_OPTIONS_BUY_V9` | Momentum breakout option buying |
-| **Universe** | `DIVISLAB`, `ANGELONE`, `HAL`, `APARINDS`, `BSE` | Top 5 F&O stocks (5-year backtest validated) |
+| **Universe** | `DIVISLAB`, `HAL`, `APARINDS` | Top 3 F&O stocks (5-year backtest validated) |
 | **Candle Timeframe** | `60` minutes (1-hour) | Evaluated at fixed NSE bar closes (`:15:05` IST) |
 | **Execution Style** | Positional (`positional: true`, `product: NRML`) | Multi-day holding until Supertrend flip or 1 trading day before expiry |
 | **Portfolio Concurrency** | `max_open_positions: 1` | At most 1 open option position across all stocks |
@@ -22,7 +22,7 @@ This document details the signal generation, indicator calculations, strike sele
 `StockSessionManager` polls `kite.historical_data(..., interval="60minute")` at fixed NSE hourly bar-close targets in IST:
 - `10:15:05`, `11:15:05`, `12:15:05`, `13:15:05`, `14:15:05`, `15:15:05`
 - Only **closed** 1-hour candles are evaluated (any still-forming bar is excluded).
-- Each stock is evaluated independently in configured order (`DIVISLAB`, `ANGELONE`, `HAL`, `APARINDS`, `BSE`). If a position is opened on an earlier stock and `max_open_positions == 1` is reached, remaining stocks are skipped for new entries until that position closes.
+- Each stock is evaluated independently in configured order (`DIVISLAB`, `HAL`, `APARINDS`). If a position is opened on an earlier stock and `max_open_positions == 1` is reached, remaining stocks are skipped for new entries until that position closes.
 
 ---
 

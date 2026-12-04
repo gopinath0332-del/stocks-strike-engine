@@ -148,6 +148,23 @@ def backtest_single_stock(
     if eval_df.empty:
         return {}, pd.DataFrame()
 
+    trading_dates = sorted(eval_df["date"].unique())
+    days_before = max(0, int(getattr(cfg, "exit_days_before_expiry", 1)))
+
+    def _force_exit_date(exp_d: date) -> date:
+        if days_before <= 0:
+            return exp_d
+        prev_dates = [d for d in trading_dates if d < exp_d]
+        if len(prev_dates) >= days_before:
+            return prev_dates[-days_before]
+        return exp_d - timedelta(days=days_before)
+
+    def _pick_expiry(d: date) -> date:
+        exp_d = get_monthly_expiry(d, roll_if_today=True)
+        if days_before > 0 and d >= _force_exit_date(exp_d):
+            exp_d = get_monthly_expiry(exp_d + timedelta(days=1), roll_if_today=True)
+        return exp_d
+
     positional = getattr(cfg, "positional", True)
     engine = SignalEngine(
         entry_cutoff=time(*cfg.entry_cutoff_hhmm),
@@ -173,17 +190,17 @@ def backtest_single_stock(
         candle_time = candle.timestamp.astimezone(IST).time()
         candle_date = candle.timestamp.astimezone(IST).date()
 
-        # Positional safety: force-close before NSE physical settlement on contract expiry day
+        # Positional safety: force-close N trading days before expiry at 15:15 IST
         if (
             positional
             and current_trade is not None
-            and candle_date >= current_trade["expiry"]
+            and candle_date >= current_trade["force_exit_date"]
             and candle_time >= time(15, 15)
         ):
             current_trade["exit_time"] = row["datetime"]
             current_trade["exit_date"] = candle_date
             current_trade["exit_spot"] = float(row["close"])
-            current_trade["exit_reason"] = "Expiry Day Exit"
+            current_trade["exit_reason"] = f"Expiry-{days_before} Day Exit" if days_before > 0 else "Expiry Day Exit"
             current_trade["holding_bars"] = idx - current_trade["entry_bar_idx"]
             current_trade["nights_held"] = (candle_date - current_trade["date"]).days
             spot_trades.append(current_trade)
@@ -214,10 +231,12 @@ def backtest_single_stock(
             current_trade = None
 
         elif signal.ce_entry and current_trade is None:
+            exp_d = _pick_expiry(candle_date)
             current_trade = {
                 "symbol": symbol,
                 "date": candle_date,
-                "expiry": get_monthly_expiry(candle_date, roll_if_today=True),
+                "expiry": exp_d,
+                "force_exit_date": _force_exit_date(exp_d),
                 "option_type": "CE",
                 "entry_time": row["datetime"],
                 "entry_spot": float(row["close"]),
@@ -227,10 +246,12 @@ def backtest_single_stock(
             engine.on_entry_filled("CE")
 
         elif signal.pe_entry and current_trade is None:
+            exp_d = _pick_expiry(candle_date)
             current_trade = {
                 "symbol": symbol,
                 "date": candle_date,
-                "expiry": get_monthly_expiry(candle_date, roll_if_today=True),
+                "expiry": exp_d,
+                "force_exit_date": _force_exit_date(exp_d),
                 "option_type": "PE",
                 "entry_time": row["datetime"],
                 "entry_spot": float(row["close"]),
@@ -460,7 +481,16 @@ def main() -> None:
 
     if all_trades:
         trades_df = pd.concat(all_trades, ignore_index=True)
-        trades_df.to_csv(os.path.join(DATA_DIR, "stock_backtest_trades.csv"), index=False)
+        trades_csv = os.path.join(DATA_DIR, "stock_backtest_trades.csv")
+        trades_df.to_csv(trades_csv, index=False)
+        from scripts.generate_html_report import generate_report
+        out_html = os.path.join(DATA_DIR, "stock_backtest_report.html")
+        generate_report(
+            csv_path=trades_csv,
+            html_path=out_html,
+            timeframe_label=f"{interval_str} ({mode_label})",
+        )
+        print(f"Saved HTML report to: {out_html}")
 
     print("\n" + "=" * 126)
     print(f"  STOCK OPTIONS BUYING BACKTEST RATINGS ({cfg.strategy_name} | {mode_label} {interval_str} | Initial Capital: ₹{cfg.sizing_initial_capital:,.0f})")
