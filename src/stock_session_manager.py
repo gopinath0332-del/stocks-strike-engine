@@ -24,6 +24,7 @@ from typing import Any
 
 import pandas as pd
 from kiteconnect import KiteConnect
+from kiteconnect.exceptions import InputException, PermissionException, TokenException
 
 try:
     import zoneinfo
@@ -203,16 +204,33 @@ class StockSessionManager:
         return token_map
 
     def _fetch_closed_hourly_candles(self, sym: str, token: int, now_ist: datetime) -> pd.DataFrame:
-        """Fetch recent 60-minute candles via HTTP and filter to closed bars."""
+        """Fetch recent 60-minute candles via HTTP with retries and filter to closed bars."""
         from_dt = now_ist - timedelta(days=45)
-        records = self._kite.historical_data(
-            instrument_token=token,
-            from_date=from_dt,
-            to_date=now_ist,
-            interval="60minute",
-            continuous=False,
-            oi=False,
-        )
+        retry_delays = (1.0, 2.0)
+        records = None
+        for attempt in range(1, len(retry_delays) + 2):
+            try:
+                records = self._kite.historical_data(
+                    instrument_token=token,
+                    from_date=from_dt,
+                    to_date=now_ist,
+                    interval="60minute",
+                    continuous=False,
+                    oi=False,
+                )
+                break
+            except (TokenException, PermissionException, InputException):
+                raise
+            except Exception as exc:
+                if attempt > len(retry_delays):
+                    raise
+                delay = retry_delays[attempt - 1]
+                logger.warning(
+                    "HTTP historical_data attempt %d/%d failed for %s: %s. Retrying in %.1fs...",
+                    attempt, len(retry_delays) + 1, sym, exc, delay,
+                )
+                _time.sleep(delay)
+
         if not records:
             return pd.DataFrame()
 
@@ -427,20 +445,56 @@ class StockSessionManager:
             self._cycles_evaluated, evaluated_count, len(self._stocks),
         )
 
+    def _should_morning_restart(self, now_ist: datetime, started_at: datetime, started_before_refresh: bool) -> bool:
+        """Return True when the session has reached the 09:30 IST token-refresh boundary."""
+        return (
+            self._s.enforce_market_hours
+            and (started_before_refresh or now_ist.date() > started_at.date())
+            and now_ist.time() >= MORNING_REFRESH_TIME
+        )
+
+    def _standby_until_morning_refresh(self, started_at: datetime) -> None:
+        """Sleep cleanly until the next 09:30 IST refresh boundary (avoids systemd restart loops)."""
+        self._running = True
+        while self._running:
+            now_ist = datetime.now(tz=IST)
+            if self._should_morning_restart(now_ist, started_at, started_before_refresh=False):
+                logger.info(
+                    "Reached %s IST morning token-refresh boundary (started at %s). "
+                    "Exiting cleanly so systemd restarts with fresh credentials.",
+                    MORNING_REFRESH_TIME.strftime("%H:%M"),
+                    started_at.strftime("%Y-%m-%d %H:%M:%S"),
+                )
+                self.stop()
+                return
+            _time.sleep(30)
+
     def start(self) -> None:
         """Start the 1-hour HTTP polling trading session."""
         now_ist = datetime.now(tz=IST)
+        started_at = now_ist
         if self._s.enforce_market_hours:
             if is_weekend(now_ist):
                 nxt = get_next_trading_day(now_ist.date())
                 msg = f"⏸️ **Stocks Strike Engine in Weekend Standby** — Next session: {nxt}"
                 logger.info(msg)
                 self._notify.info(msg)
+                self._standby_until_morning_refresh(started_at)
                 return
             if is_market_holiday(now_ist):
                 hname = get_holiday_name(now_ist.date()) or "NSE Holiday"
                 nxt = get_next_trading_day(now_ist.date())
                 self._notify.market_holiday(hname, str(now_ist.date()), now_ist.strftime("%A"), str(nxt))
+                self._standby_until_morning_refresh(started_at)
+                return
+            if now_ist.time() >= time(15, 30):
+                logger.info(
+                    "Market closed for today (started at %s >= 15:30 IST). "
+                    "Entering standby until next %s IST refresh.",
+                    started_at.strftime("%Y-%m-%d %H:%M:%S"),
+                    MORNING_REFRESH_TIME.strftime("%H:%M"),
+                )
+                self._standby_until_morning_refresh(started_at)
                 return
 
         self.resolve_stock_tokens()
@@ -458,16 +512,11 @@ class StockSessionManager:
 
         self._running = True
         fired_today: set[time] = set()
-        started_at = now_ist
         started_before_refresh = started_at.time() < MORNING_REFRESH_TIME
 
         while self._running:
             now_ist = datetime.now(tz=IST)
-            if (
-                self._s.enforce_market_hours
-                and (started_before_refresh or now_ist.date() > started_at.date())
-                and now_ist.time() >= MORNING_REFRESH_TIME
-            ):
+            if self._should_morning_restart(now_ist, started_at, started_before_refresh):
                 logger.info(
                     "Reached %s IST morning token-refresh boundary (started at %s). "
                     "Exiting cleanly so systemd restarts with fresh credentials.",
@@ -484,7 +533,12 @@ class StockSessionManager:
                     trades_taken_str=", ".join(self._trades_today_log) or "0 trades today",
                     day_range_str="Multi-Stock Portfolio",
                 )
-                break
+                logger.info(
+                    "Market closed (15:30 IST). Entering standby until next %s IST refresh.",
+                    MORNING_REFRESH_TIME.strftime("%H:%M"),
+                )
+                self._standby_until_morning_refresh(started_at)
+                return
 
             due_polls = [
                 poll_t for poll_t in HOURLY_POLL_TIMES

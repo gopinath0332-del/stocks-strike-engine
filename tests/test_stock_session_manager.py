@@ -225,11 +225,13 @@ def test_no_morning_restart_when_started_after_0930(tmp_path, monkeypatch) -> No
         state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
     )
 
-    # Started at 09:30:10 (after 09:30 restart), then reaches EOD 15:30
+    # Started at 09:30:10 (after 09:30 restart), reaches EOD 15:30, then enters standby until next morning 09:30
     times = iter([
         datetime(2026, 12, 4, 9, 30, 10, tzinfo=IST),  # startup after 09:30
         datetime(2026, 12, 4, 9, 30, 15, tzinfo=IST),  # stays running
-        datetime(2026, 12, 4, 15, 30, 1, tzinfo=IST),  # EOD summary
+        datetime(2026, 12, 4, 15, 30, 1, tzinfo=IST),  # EOD summary -> enters standby
+        datetime(2026, 12, 4, 15, 30, 31, tzinfo=IST), # still in standby
+        datetime(2026, 12, 5, 9, 30, 1, tzinfo=IST),   # next day 09:30 -> clean exit for restart
     ])
     fake_dt = MagicMock(wraps=datetime)
     fake_dt.now.side_effect = lambda tz=None: next(times)
@@ -258,4 +260,93 @@ def test_expiry_minus_1_rollover_to_next_month() -> None:
     assert sel.get_target_expiry(current_date=date(2026, 12, 24), roll_if_today=True, roll_days_before=1) == exp1
     # On 2026-12-28 (Mon, 1 trading day before 2026-12-29), rolls to next expiry
     assert sel.get_target_expiry(current_date=date(2026, 12, 28), roll_if_today=True, roll_days_before=1) == exp2
+
+
+def test_started_after_market_close_enters_standby_without_eod_spam(tmp_path, monkeypatch) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.enforce_market_hours = True
+    kite = MagicMock()
+    kite.positions.return_value = {"net": []}
+    notifier = MagicMock()
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=notifier,
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+
+    times = iter([
+        datetime(2026, 12, 8, 15, 30, 10, tzinfo=IST),  # started after 15:30
+        datetime(2026, 12, 8, 16, 0, 0, tzinfo=IST),    # stays in standby
+        datetime(2026, 12, 9, 9, 30, 1, tzinfo=IST),    # next day 09:30 -> clean exit
+    ])
+    fake_dt = MagicMock(wraps=datetime)
+    fake_dt.now.side_effect = lambda tz=None: next(times)
+    monkeypatch.setattr("src.stock_session_manager.datetime", fake_dt)
+    monkeypatch.setattr("src.stock_session_manager._time.sleep", lambda _: None)
+    monkeypatch.setattr("src.stock_session_manager.is_market_holiday", lambda _: False)
+
+    sm.start()
+
+    notifier.morning_briefing.assert_not_called()
+    notifier.eod_summary.assert_not_called()
+    kite.instruments.assert_not_called()
+    notifier.flush.assert_called_once()
+    notifier.stop.assert_called_once()
+
+
+def test_historical_data_retries_transient_kt_common_error(tmp_path, monkeypatch) -> None:
+    from kiteconnect.exceptions import GeneralException
+
+    s = _mock_stock_settings(tmp_path)
+    s.stocks = ["DIVISLAB"]
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"instrument_type": "EQ", "tradingsymbol": "DIVISLAB", "instrument_token": 2800641},
+    ]
+    kite.positions.return_value = {"net": []}
+    candles = _make_candles(8, breakout_last=False)
+    kite.historical_data.side_effect = [
+        GeneralException("Request failed (kt-common)."),
+        candles,
+    ]
+    monkeypatch.setattr("src.stock_session_manager._time.sleep", lambda _: None)
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=MagicMock(),
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+    now_after_close = candles[-1]["date"] + timedelta(minutes=61)
+    sm.evaluate_all_stocks(now_ist=now_after_close)
+
+    assert kite.historical_data.call_count == 2
+    assert sm._per_stock["DIVISLAB"]["last_dt"] is not None
+
+
+def test_historical_data_does_not_retry_token_exception(tmp_path, monkeypatch) -> None:
+    from kiteconnect.exceptions import TokenException
+
+    s = _mock_stock_settings(tmp_path)
+    s.stocks = ["DIVISLAB"]
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"instrument_type": "EQ", "tradingsymbol": "DIVISLAB", "instrument_token": 2800641},
+    ]
+    kite.positions.return_value = {"net": []}
+    kite.historical_data.side_effect = TokenException("Incorrect `api_key` or `access_token`.")
+    monkeypatch.setattr("src.stock_session_manager._time.sleep", lambda _: None)
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=MagicMock(),
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+    sm.evaluate_all_stocks(now_ist=datetime(2026, 12, 8, 15, 15, 8, tzinfo=IST))
+
+    assert kite.historical_data.call_count == 1
+    assert sm._per_stock["DIVISLAB"]["last_dt"] is None
 
