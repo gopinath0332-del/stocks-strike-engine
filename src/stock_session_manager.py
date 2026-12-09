@@ -312,9 +312,21 @@ class StockSessionManager:
         self._dummy_engine.restore_state(position=None, trade_today=0)
 
         if option_type == "CE":
-            self._order_mgr.handle_ce_entry(spot=spot, candle_time=candle_time, indicators=indicators)
+            self._order_mgr.handle_ce_entry(
+                spot=spot,
+                candle_time=candle_time,
+                indicators=indicators,
+                symbol=opt_sym,
+                estimated_ltp=opt_ltp,
+            )
         else:
-            self._order_mgr.handle_pe_entry(spot=spot, candle_time=candle_time, indicators=indicators)
+            self._order_mgr.handle_pe_entry(
+                spot=spot,
+                candle_time=candle_time,
+                indicators=indicators,
+                symbol=opt_sym,
+                estimated_ltp=opt_ltp,
+            )
 
         if self._order_mgr.open_symbol:
             ctx["engine"].on_entry_filled(option_type)

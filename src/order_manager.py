@@ -157,27 +157,43 @@ class OrderManager:
             logger.warning("Could not verify Kite account margins: %s. Proceeding with caution.", exc)
             return True, -1.0
 
-    def handle_ce_entry(self, spot: float, candle_time: datetime, indicators: dict) -> None:
+    def handle_ce_entry(
+        self,
+        spot: float,
+        candle_time: datetime,
+        indicators: dict,
+        symbol: str | None = None,
+        estimated_ltp: float | None = None,
+    ) -> None:
         """Buy a CE (call) option based on configured strike selection mode (DELTA or PREMIUM)."""
-        symbol, ltp = self._strike_selector.select(
-            spot,
-            "CE",
-            mode=self._strike_selection_mode,
-            target_delta=self._target_delta,
-            now_dt=candle_time,
-        )
-        self._buy(symbol, "CE", spot, candle_time, indicators, estimated_ltp=ltp)
+        if symbol is None:
+            symbol, estimated_ltp = self._strike_selector.select(
+                spot,
+                "CE",
+                mode=self._strike_selection_mode,
+                target_delta=self._target_delta,
+                now_dt=candle_time,
+            )
+        self._buy(symbol, "CE", spot, candle_time, indicators, estimated_ltp=estimated_ltp)
 
-    def handle_pe_entry(self, spot: float, candle_time: datetime, indicators: dict) -> None:
+    def handle_pe_entry(
+        self,
+        spot: float,
+        candle_time: datetime,
+        indicators: dict,
+        symbol: str | None = None,
+        estimated_ltp: float | None = None,
+    ) -> None:
         """Buy a PE (put) option based on configured strike selection mode (DELTA or PREMIUM)."""
-        symbol, ltp = self._strike_selector.select(
-            spot,
-            "PE",
-            mode=self._strike_selection_mode,
-            target_delta=self._target_delta,
-            now_dt=candle_time,
-        )
-        self._buy(symbol, "PE", spot, candle_time, indicators, estimated_ltp=ltp)
+        if symbol is None:
+            symbol, estimated_ltp = self._strike_selector.select(
+                spot,
+                "PE",
+                mode=self._strike_selection_mode,
+                target_delta=self._target_delta,
+                now_dt=candle_time,
+            )
+        self._buy(symbol, "PE", spot, candle_time, indicators, estimated_ltp=estimated_ltp)
 
     def handle_exit(
         self,

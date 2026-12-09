@@ -350,3 +350,44 @@ def test_historical_data_does_not_retry_token_exception(tmp_path, monkeypatch) -
     assert kite.historical_data.call_count == 1
     assert sm._per_stock["DIVISLAB"]["last_dt"] is None
 
+
+def test_enter_position_does_not_reselect_strike_in_order_manager(tmp_path) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.stocks = ["HAL"]
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"instrument_type": "EQ", "tradingsymbol": "HAL", "instrument_token": 589569},
+    ]
+    kite.positions.return_value = {"net": []}
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=MagicMock(),
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+
+    selector = MagicMock()
+    selector.select.return_value = ("HAL27JAN5000CE", 145.0)
+    selector.get_instrument.return_value = {
+        "tradingsymbol": "HAL27JAN5000CE",
+        "lot_size": 150,
+        "strike": 5000,
+        "expiry": date(2027, 1, 28),
+    }
+    selector.check_liquidity.return_value = (True, "OK")
+    sm._per_stock["HAL"]["selector"] = selector
+
+    candle_time = datetime(2026, 12, 30, 11, 15, tzinfo=IST)
+    sm._enter_position(
+        sym="HAL",
+        option_type="CE",
+        spot=4980.0,
+        candle_time=candle_time,
+        indicators={"rsi": 74.0, "upper_bb": 4950.0, "r1": 4960.0},
+    )
+
+    assert selector.select.call_count == 1
+    assert sm._order_mgr.open_symbol == "HAL27JAN5000CE"
+    assert sm._order_mgr.entry_price == 145.0
+
