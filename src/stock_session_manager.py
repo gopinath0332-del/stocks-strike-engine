@@ -96,7 +96,10 @@ class StockSessionManager:
         root_logger.addHandler(self._error_log_handler)
         self._stocks = [s.upper().strip() for s in (settings.stocks or []) if s.strip()]
         allowed_prefixes = tuple(self._stocks) if self._stocks else ("NIFTY",)
-        self._state_manager = state_manager or StateManager(allowed_prefixes=allowed_prefixes)
+        self._state_manager = state_manager or StateManager(
+            allowed_prefixes=allowed_prefixes,
+            positional=getattr(settings, "positional", True),
+        )
         self._firestore = FirestoreService(
             credentials_path=settings.firestore_credentials_path,
             collection_name=settings.firestore_collection,
@@ -170,6 +173,7 @@ class StockSessionManager:
             signal_engine=self._dummy_engine,
             live_mode=self._s.live_order_placement,
             notifier=self._notify,
+            positional=getattr(self._s, "positional", True),
         )
         open_sym = self._order_mgr.open_symbol
         if open_sym:
@@ -178,7 +182,9 @@ class StockSessionManager:
                 self._active_underlying = matched
                 opt_type = "CE" if open_sym.endswith("CE") else "PE"
                 self._per_stock[matched]["engine"].restore_state(
-                    position=opt_type, trade_today=1
+                    position=opt_type,
+                    trade_today=int(rec.get("trade_today", 0)),
+                    last_reset_date=datetime.now(tz=IST).date(),
                 )
                 inst = self._per_stock[matched]["selector"].get_instrument(open_sym)
                 if inst and inst.get("expiry"):

@@ -173,13 +173,16 @@ class SessionManager:
 
         # Run startup reconciliation and recovery
         logger.info("Running startup state reconciliation...")
-        rec_result = self._state_manager.reconcile(
-            kite=self._kite,
-            order_manager=self._order_mgr,
-            signal_engine=self._engine,
-            live_mode=settings.live_order_placement,
-            notifier=self._notifier,
-        )
+        reconcile_kwargs: dict[str, Any] = {
+            "kite": self._kite,
+            "order_manager": self._order_mgr,
+            "signal_engine": self._engine,
+            "live_mode": settings.live_order_placement,
+            "notifier": self._notifier,
+        }
+        if getattr(settings, "positional", False):
+            reconcile_kwargs["positional"] = True
+        rec_result = self._state_manager.reconcile(**reconcile_kwargs)
         logger.info("Reconciliation complete: %s", rec_result.get("status"))
 
         # Safety Check: If position was restored on startup but current time is past EOD exit, force close immediately

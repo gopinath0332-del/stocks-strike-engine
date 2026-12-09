@@ -53,9 +53,11 @@ class StateManager:
         self,
         state_file: str = DEFAULT_STATE_FILE,
         allowed_prefixes: tuple[str, ...] = ("NIFTY",),
+        positional: bool = False,
     ) -> None:
         self.state_file = state_file
         self.allowed_prefixes = allowed_prefixes
+        self.positional = positional
         dirname = os.path.dirname(self.state_file)
         if dirname:
             os.makedirs(dirname, exist_ok=True)
@@ -145,8 +147,12 @@ class StateManager:
 
     def record_daily_reset(self, new_date: date) -> None:
         """
-        Removes any leftover active position file on a new trading day.
+        Removes any leftover active position file on a new trading day
+        for intraday mode. Preserves the file in positional mode.
         """
+        if self.positional:
+            logger.debug("Positional mode active on %s — preserving %s.", new_date.isoformat(), self.state_file)
+            return
         if os.path.exists(self.state_file):
             try:
                 os.remove(self.state_file)
@@ -165,10 +171,12 @@ class StateManager:
         signal_engine: SignalEngine,
         live_mode: bool,
         notifier: DiscordNotifier | None = None,
+        positional: bool | None = None,
     ) -> dict[str, Any]:
         """
         Reconciles in-memory state with disk and broker positions on startup.
         """
+        is_positional = self.positional if positional is None else positional
         today = datetime.now(tz=IST).date()
         today_str = today.isoformat()
         active_pos = self.load_active_position()
@@ -178,9 +186,10 @@ class StateManager:
         # --------------------------------------------------------------
         if active_pos is not None:
             saved_date = active_pos.get("date", "")
+            is_same_day = saved_date == today_str
 
-            # Stale position from a previous calendar day
-            if saved_date != today_str:
+            # Stale position from a previous calendar day (intraday mode only)
+            if not is_same_day and not is_positional:
                 logger.warning(
                     "Found stale active position from %s on disk. Cleaning up for fresh day %s.",
                     saved_date, today_str,
@@ -190,7 +199,7 @@ class StateManager:
                 order_manager.restore_state(symbol=None, entry_price=None, trade_id=None)
                 return {"status": "fresh_day", "trade_today": 0, "open_position": None}
 
-            # File belongs to today!
+            # File belongs to today, or positional mode carries it across days
             symbol = str(active_pos.get("symbol"))
             opt_type = str(active_pos.get("option_type", "CE"))
             entry_price = float(active_pos.get("entry_price", 0.0))
@@ -206,6 +215,7 @@ class StateManager:
                     broker_qty = int(broker_pos["quantity"])
                     broker_product = str(broker_pos.get("product") or product).upper()
                     broker_fill = float(broker_pos.get("average_price") or broker_pos.get("buy_price") or entry_price)
+                    trade_today_val = 1 if (is_same_day or self._has_broker_traded_today(kite)) else 0
 
                     order_manager.restore_state(
                         symbol=broker_sym,
@@ -214,39 +224,46 @@ class StateManager:
                         qty=broker_qty,
                         product=broker_product,
                     )
-                    signal_engine.restore_state(position=opt_type, trade_today=1, last_reset_date=today)
+                    signal_engine.restore_state(position=opt_type, trade_today=trade_today_val, last_reset_date=today)
 
+                    status_note = (
+                        "Re-linked to active positional management."
+                        if is_positional
+                        else "Re-linked to active trailing stop & 15:00 EOD exit."
+                    )
                     recovery_msg = (
                         f"🔄 **Crash Recovery: Position Re-Adopted**\n"
                         f"• Contract: `{broker_sym}` ({opt_type}, {broker_product})\n"
                         f"• Quantity: {broker_qty} units\n"
                         f"• Entry Price: ₹{broker_fill:.2f}\n"
-                        f"• Status: Re-linked to active trailing stop & 15:00 EOD exit."
+                        f"• Status: {status_note}"
                     )
                     logger.warning(recovery_msg)
                     if notifier:
                         notifier.info(recovery_msg)
 
-                    return {"status": "recovered_live_position", "trade_today": 1, "symbol": broker_sym}
+                    return {"status": "recovered_live_position", "trade_today": trade_today_val, "symbol": broker_sym}
                 else:
                     # File exists but position was closed on broker while offline!
+                    trade_today_val = 1 if (is_same_day or self._has_broker_traded_today(kite)) else 0
                     logger.warning("Position %s was closed on broker while offline. Removing json file.", symbol)
                     self.record_exit()
-                    signal_engine.restore_state(position=None, trade_today=1, last_reset_date=today)
+                    signal_engine.restore_state(position=None, trade_today=trade_today_val, last_reset_date=today)
                     order_manager.restore_state(symbol=None, entry_price=None, trade_id=None)
 
                     offline_exit_msg = (
                         f"⚠️ **Crash Recovery: Position Closed Externally**\n"
                         f"• Contract `{symbol}` closed on broker while engine was offline.\n"
-                        f"• Removed active position file; `trade_today` preserved as 1."
+                        f"• Removed active position file; `trade_today` preserved as {trade_today_val}."
                     )
                     if notifier:
                         notifier.info(offline_exit_msg)
 
-                    return {"status": "closed_externally", "trade_today": 1, "open_position": None}
+                    return {"status": "closed_externally", "trade_today": trade_today_val, "open_position": None}
 
             else:
                 # Simulation Mode
+                trade_today_val = 1 if is_same_day else 0
                 order_manager.restore_state(
                     symbol=symbol,
                     entry_price=entry_price,
@@ -254,9 +271,12 @@ class StateManager:
                     qty=qty,
                     product=product,
                 )
-                signal_engine.restore_state(position=opt_type, trade_today=1, last_reset_date=today)
-                logger.info("Restored simulated position from disk: %s (entry=%.2f)", symbol, entry_price)
-                return {"status": "recovered_simulation_position", "trade_today": 1, "symbol": symbol}
+                signal_engine.restore_state(position=opt_type, trade_today=trade_today_val, last_reset_date=today)
+                logger.info(
+                    "Restored simulated position from disk: %s (entry=%.2f, saved_date=%s)",
+                    symbol, entry_price, saved_date,
+                )
+                return {"status": "recovered_simulation_position", "trade_today": trade_today_val, "symbol": symbol}
 
         # --------------------------------------------------------------
         # Case 2: No active position file exists on disk

@@ -303,3 +303,160 @@ def test_reconcile_adopts_orphan_nrml_product(state_mgr, temp_state_file):
     loaded = state_mgr.load_active_position()
     assert loaded is not None
     assert loaded["product"] == "NRML"
+
+
+def test_positional_overnight_simulation_preserved_across_days(temp_state_file):
+    pos_mgr = StateManager(
+        state_file=temp_state_file,
+        allowed_prefixes=("HAL", "DIVISLAB"),
+        positional=True,
+    )
+    yesterday_str = (datetime.now(tz=IST).date() - timedelta(days=1)).isoformat()
+    pos_mgr.save_state({
+        "date": yesterday_str,
+        "trade_id": "SIM_OVERNIGHT_1",
+        "symbol": "HAL26DEC5000CE",
+        "option_type": "CE",
+        "entry_price": 180.0,
+        "qty": 150,
+        "product": "NRML",
+    })
+
+    engine = SignalEngine(state_manager=pos_mgr, positional=True)
+    order_mgr = OrderManager(
+        kite=MagicMock(),
+        signal_engine=engine,
+        notifier=MagicMock(),
+        live_order_placement=False,
+        state_manager=pos_mgr,
+        product="NRML",
+        allowed_prefixes=("HAL", "DIVISLAB"),
+    )
+
+    result = pos_mgr.reconcile(
+        kite=None,
+        order_manager=order_mgr,
+        signal_engine=engine,
+        live_mode=False,
+    )
+
+    assert result["status"] == "recovered_simulation_position"
+    assert result["trade_today"] == 0
+    assert os.path.exists(temp_state_file)
+    assert order_mgr.open_symbol == "HAL26DEC5000CE"
+    assert order_mgr.entry_price == 180.0
+    assert order_mgr.open_product == "NRML"
+    assert engine.position == "CE"
+    assert engine.trade_today == 0
+
+
+def test_positional_overnight_live_verified_on_broker(temp_state_file):
+    pos_mgr = StateManager(
+        state_file=temp_state_file,
+        allowed_prefixes=("HAL", "DIVISLAB"),
+        positional=True,
+    )
+    yesterday_str = (datetime.now(tz=IST).date() - timedelta(days=1)).isoformat()
+    pos_mgr.save_state({
+        "date": yesterday_str,
+        "trade_id": "LIVE_OVERNIGHT_1",
+        "symbol": "HAL26DEC5000CE",
+        "option_type": "CE",
+        "entry_price": 180.0,
+        "qty": 150,
+        "product": "NRML",
+    })
+
+    mock_kite = MagicMock()
+    mock_kite.positions.return_value = {
+        "net": [
+            {
+                "tradingsymbol": "HAL26DEC5000CE",
+                "exchange": "NFO",
+                "product": "NRML",
+                "quantity": 150,
+                "day_buy_quantity": 0,
+                "average_price": 182.5,
+            }
+        ]
+    }
+
+    engine = SignalEngine(state_manager=pos_mgr, positional=True)
+    order_mgr = OrderManager(
+        kite=mock_kite,
+        signal_engine=engine,
+        notifier=MagicMock(),
+        live_order_placement=True,
+        state_manager=pos_mgr,
+        product="NRML",
+        allowed_prefixes=("HAL", "DIVISLAB"),
+    )
+
+    result = pos_mgr.reconcile(
+        kite=mock_kite,
+        order_manager=order_mgr,
+        signal_engine=engine,
+        live_mode=True,
+        notifier=MagicMock(),
+    )
+
+    assert result["status"] == "recovered_live_position"
+    assert result["trade_today"] == 0
+    assert os.path.exists(temp_state_file)
+    assert order_mgr.open_symbol == "HAL26DEC5000CE"
+    assert order_mgr.entry_price == 182.5
+    assert engine.position == "CE"
+    assert engine.trade_today == 0
+
+
+def test_positional_overnight_live_closed_externally_removes_file(temp_state_file):
+    pos_mgr = StateManager(
+        state_file=temp_state_file,
+        allowed_prefixes=("HAL", "DIVISLAB"),
+        positional=True,
+    )
+    yesterday_str = (datetime.now(tz=IST).date() - timedelta(days=1)).isoformat()
+    pos_mgr.save_state({
+        "date": yesterday_str,
+        "trade_id": "LIVE_OVERNIGHT_2",
+        "symbol": "HAL26DEC5000CE",
+        "option_type": "CE",
+        "entry_price": 180.0,
+        "qty": 150,
+        "product": "NRML",
+    })
+
+    mock_kite = MagicMock()
+    mock_kite.positions.return_value = {"net": []}
+
+    engine = SignalEngine(state_manager=pos_mgr, positional=True)
+    order_mgr = OrderManager(
+        kite=mock_kite,
+        signal_engine=engine,
+        notifier=MagicMock(),
+        live_order_placement=True,
+        state_manager=pos_mgr,
+        product="NRML",
+        allowed_prefixes=("HAL", "DIVISLAB"),
+    )
+
+    result = pos_mgr.reconcile(
+        kite=mock_kite,
+        order_manager=order_mgr,
+        signal_engine=engine,
+        live_mode=True,
+        notifier=MagicMock(),
+    )
+
+    assert result["status"] == "closed_externally"
+    assert result["trade_today"] == 0
+    assert not os.path.exists(temp_state_file)
+    assert order_mgr.open_symbol is None
+    assert engine.position is None
+
+
+def test_positional_daily_reset_keeps_active_file(temp_state_file):
+    pos_mgr = StateManager(state_file=temp_state_file, positional=True)
+    pos_mgr.save_state({"date": "2026-12-08", "symbol": "HAL26DEC5000CE"})
+    pos_mgr.record_daily_reset(date(2026, 12, 9))
+    assert os.path.exists(temp_state_file)
