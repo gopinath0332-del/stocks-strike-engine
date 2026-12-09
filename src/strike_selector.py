@@ -79,9 +79,15 @@ class StrikeSelector:
     Intelligent Strike Selector using Zerodha Kite Connect live option chain quotes.
     """
 
-    def __init__(self, kite: KiteConnect | None = None, underlying: str = "NIFTY") -> None:
+    def __init__(
+        self,
+        kite: KiteConnect | None = None,
+        underlying: str = "NIFTY",
+        shared_nfo_cache: dict[str, Any] | None = None,
+    ) -> None:
         self._kite = kite
         self.underlying = underlying.upper().strip()
+        self._shared_nfo_cache = shared_nfo_cache
         self._cached_instruments: list[dict[str, Any]] | None = None
         self._cache_date: datetime.date | None = None
         self._last_selected_expiry: datetime.date | None = None
@@ -110,8 +116,18 @@ class StrikeSelector:
             return []
 
         try:
-            logger.info("Fetching NFO instruments master from Kite...")
-            all_instruments = self._kite.instruments("NFO")
+            if (
+                self._shared_nfo_cache is not None
+                and self._shared_nfo_cache.get("date") == today
+                and self._shared_nfo_cache.get("instruments") is not None
+            ):
+                all_instruments = self._shared_nfo_cache["instruments"]
+            else:
+                logger.info("Fetching NFO instruments master from Kite...")
+                all_instruments = self._kite.instruments("NFO")
+                if self._shared_nfo_cache is not None:
+                    self._shared_nfo_cache["date"] = today
+                    self._shared_nfo_cache["instruments"] = all_instruments
             filtered_options = [
                 inst for inst in all_instruments
                 if inst.get("name") == self.underlying and inst.get("instrument_type") in ("CE", "PE")

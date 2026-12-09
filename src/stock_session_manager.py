@@ -140,8 +140,9 @@ class StockSessionManager:
             allowed_prefixes=allowed_prefixes,
         )
 
-        # Per-stock state
+        # Per-stock state (sharing a single daily NFO instrument cache)
         self._tokens: dict[str, int] = {}
+        self._shared_nfo_cache: dict[str, Any] = {}
         self._per_stock: dict[str, dict[str, Any]] = {}
         for sym in self._stocks:
             self._per_stock[sym] = {
@@ -151,7 +152,11 @@ class StockSessionManager:
                     skip_first_candle=settings.skip_first_candle,
                     positional=getattr(settings, "positional", True),
                 ),
-                "selector": StrikeSelector(kite=self._kite, underlying=sym),
+                "selector": StrikeSelector(
+                    kite=self._kite,
+                    underlying=sym,
+                    shared_nfo_cache=self._shared_nfo_cache,
+                ),
                 "last_dt": None,
             }
 

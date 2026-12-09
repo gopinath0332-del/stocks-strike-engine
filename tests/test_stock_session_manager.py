@@ -391,3 +391,32 @@ def test_enter_position_does_not_reselect_strike_in_order_manager(tmp_path) -> N
     assert sm._order_mgr.open_symbol == "HAL27JAN5000CE"
     assert sm._order_mgr.entry_price == 145.0
 
+
+def test_shared_nfo_instrument_cache_fetched_once_across_stocks(tmp_path) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.stocks = ["DIVISLAB", "HAL", "APARINDS"]
+    kite = MagicMock()
+    nfo_master = [
+        {"name": "DIVISLAB", "instrument_type": "CE", "tradingsymbol": "DIVISLAB26DEC6000CE", "strike": 6000, "lot_size": 100, "expiry": date(2026, 12, 31)},
+        {"name": "HAL", "instrument_type": "CE", "tradingsymbol": "HAL26DEC5000CE", "strike": 5000, "lot_size": 150, "expiry": date(2026, 12, 31)},
+        {"name": "APARINDS", "instrument_type": "PE", "tradingsymbol": "APARINDS26DEC9000PE", "strike": 9000, "lot_size": 100, "expiry": date(2026, 12, 31)},
+    ]
+    kite.instruments.return_value = nfo_master
+    kite.positions.return_value = {"net": []}
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=MagicMock(),
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+
+    divi_insts = sm._per_stock["DIVISLAB"]["selector"].get_instruments()
+    hal_insts = sm._per_stock["HAL"]["selector"].get_instruments()
+    apar_insts = sm._per_stock["APARINDS"]["selector"].get_instruments()
+
+    assert len(divi_insts) == 1 and divi_insts[0]["tradingsymbol"] == "DIVISLAB26DEC6000CE"
+    assert len(hal_insts) == 1 and hal_insts[0]["tradingsymbol"] == "HAL26DEC5000CE"
+    assert len(apar_insts) == 1 and apar_insts[0]["tradingsymbol"] == "APARINDS26DEC9000PE"
+    kite.instruments.assert_called_once_with("NFO")
+
