@@ -448,3 +448,46 @@ def test_warmup_candles_controls_historical_fetch_window(tmp_path) -> None:
     # 360 bars / 6 bars_per_day = 60 trading days -> ceil(60 * 1.6) + 5 = 101 days
     assert lookback_days == 101
 
+
+def test_startup_restored_position_sends_mtm_heartbeat(tmp_path) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.stocks = ["HAL"]
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"name": "HAL", "instrument_type": "CE", "tradingsymbol": "HAL26DEC5000CE", "strike": 5000, "lot_size": 150, "expiry": date(2026, 12, 31)},
+    ]
+    kite.ltp.return_value = {"NFO:HAL26DEC5000CE": {"last_price": 210.0}}
+
+    state_mgr = MagicMock()
+    def _mock_reconcile(kite, order_manager, signal_engine, live_mode, notifier=None, positional=None):
+        order_manager.restore_state(
+            symbol="HAL26DEC5000CE",
+            entry_price=180.0,
+            trade_id="SIM_HAL_1",
+            qty=150,
+            product="NRML",
+        )
+        return {"status": "recovered_simulation_position", "trade_today": 0, "symbol": "HAL26DEC5000CE"}
+    state_mgr.reconcile.side_effect = _mock_reconcile
+
+    notifier = MagicMock()
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=notifier,
+        state_manager=state_mgr,
+    )
+
+    notifier.mtm_update.assert_called_once()
+    kw = notifier.mtm_update.call_args.kwargs
+    assert kw["symbol"] == "HAL26DEC5000CE"
+    assert kw["underlying"] == "HAL"
+    assert kw["current_ltp"] == 210.0
+    assert kw["unrealized_pnl"] == 4500.0
+    assert kw["context"] == "Startup Restored"
+
+    notifier.reset_mock()
+    sm._send_open_position_mtm(context="EOD Carry-Forward")
+    notifier.mtm_update.assert_called_once()
+    assert notifier.mtm_update.call_args.kwargs["context"] == "EOD Carry-Forward"
+

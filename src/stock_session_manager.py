@@ -199,6 +199,49 @@ class StockSessionManager:
                     "Startup restored positional trade: %s (%s) expiry=%s status=%s",
                     open_sym, matched, self._active_expiry, rec.get("status"),
                 )
+                self._send_open_position_mtm(context="Startup Restored")
+
+    def _send_open_position_mtm(self, context: str = "EOD Carry-Forward") -> None:
+        """Fetch current option LTP and send an unrealized MTM heartbeat to Discord."""
+        open_sym = self._order_mgr.open_symbol
+        if not open_sym:
+            return
+        entry_price = float(self._order_mgr.entry_price or 0.0)
+        qty = int(getattr(self._order_mgr, "_qty", 0) or 0)
+        opt_type = "CE" if open_sym.endswith("CE") else "PE"
+        underlying = self._active_underlying or next(
+            (s for s in self._stocks if open_sym.startswith(s)), open_sym
+        )
+
+        current_ltp: float | None = None
+        try:
+            resp = self._kite.ltp([f"NFO:{open_sym}"])
+            if isinstance(resp, dict):
+                val = float(resp.get(f"NFO:{open_sym}", {}).get("last_price", 0.0))
+                if val > 0:
+                    current_ltp = val
+        except Exception as exc:
+            logger.warning("Could not fetch MTM LTP for %s: %s", open_sym, exc)
+
+        unrealized_pnl: float | None = None
+        roi_pct: float | None = None
+        if current_ltp is not None and entry_price > 0 and qty > 0:
+            unrealized_pnl = round((current_ltp - entry_price) * qty, 2)
+            roi_pct = (unrealized_pnl / (entry_price * qty)) * 100.0
+
+        expiry_str = self._active_expiry.strftime("%d-%b-%Y") if self._active_expiry else None
+        self._notify.mtm_update(
+            symbol=open_sym,
+            underlying=underlying,
+            option_type=opt_type,
+            qty=qty,
+            entry_price=entry_price,
+            current_ltp=current_ltp,
+            unrealized_pnl=unrealized_pnl,
+            roi_pct=roi_pct,
+            context=context,
+            expiry=expiry_str,
+        )
 
     def resolve_stock_tokens(self) -> dict[str, int]:
         """Fetch NSE instrument master and map configured stocks to EQ tokens."""
@@ -561,6 +604,7 @@ class StockSessionManager:
                 return
 
             if self._s.enforce_market_hours and now_ist.time() >= time(15, 30):
+                self._send_open_position_mtm(context="EOD Carry-Forward")
                 self._notify.eod_summary(
                     date_str=str(now_ist.date()),
                     signals_evaluated=self._cycles_evaluated,

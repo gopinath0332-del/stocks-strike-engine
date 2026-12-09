@@ -282,4 +282,38 @@ def test_discord_error_log_handler_forwards_errors_only():
     mock_notifier.error.assert_not_called()
 
 
+def test_mtm_update_embed_format():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("requests.Session.post", return_value=mock_resp) as mock_post:
+        notifier = DiscordNotifier(webhook_url="https://discord.com/api/webhooks/mock/test")
+        notifier.mtm_update(
+            symbol="HAL26DEC5000CE",
+            underlying="HAL",
+            option_type="CE",
+            qty=150,
+            entry_price=180.0,
+            current_ltp=210.0,
+            unrealized_pnl=4500.0,
+            roi_pct=16.67,
+            context="Startup Restored",
+            expiry="31-Dec-2026",
+        )
+        notifier.flush(timeout=2.0)
+        notifier.stop(timeout=1.0)
+
+        mock_post.assert_called_once()
+        embed = mock_post.call_args[1]["json"]["embeds"][0]
+        assert embed["title"] == "🟢 Startup Restored — Open Position MTM"
+        assert embed["color"] == 0x10B981
+        field_dict = {f["name"]: f["value"] for f in embed["fields"]}
+        assert field_dict["Underlying"] == "HAL"
+        assert "HAL26DEC5000CE" in field_dict["Contract"]
+        assert "210.00" in field_dict["Current LTP"]
+        assert "+4,500.00" in field_dict["Unrealized P&L"]
+        assert "+16.7%" in field_dict["Unrealized P&L"]
+        assert field_dict["Expiry"] == "31-Dec-2026"
+
+
 

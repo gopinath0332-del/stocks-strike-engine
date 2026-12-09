@@ -433,6 +433,49 @@ class DiscordNotifier:
             fields=fields,
         )
 
+    def mtm_update(
+        self,
+        symbol: str,
+        underlying: str,
+        option_type: str,
+        qty: int,
+        entry_price: float,
+        current_ltp: float | None,
+        unrealized_pnl: float | None,
+        roi_pct: float | None,
+        context: str = "EOD Heartbeat",
+        expiry: str | None = None,
+    ) -> None:
+        """Sends an unrealized MTM & open-position heartbeat embed to Discord."""
+        if unrealized_pnl is not None:
+            color = _COLOR["profit"] if unrealized_pnl >= 0 else _COLOR["loss"]
+            status_icon = "🟢" if unrealized_pnl >= 0 else "🔴"
+            pnl_str = f"**₹{unrealized_pnl:+,.2f}**"
+            if roi_pct is not None:
+                pnl_str = f"{pnl_str} ({roi_pct:+.1f}%)"
+        else:
+            color = _COLOR["info"]
+            status_icon = "💼"
+            pnl_str = "N/A"
+
+        ltp_str = f"₹{current_ltp:,.2f}" if (current_ltp is not None and current_ltp > 0) else "N/A"
+        fields = [
+            ("Underlying", underlying, True),
+            ("Contract", f"`{symbol}` ({option_type})", True),
+            ("Quantity", f"{qty} units", True),
+            ("Entry Premium", f"₹{entry_price:,.2f}" if entry_price > 0 else "N/A", True),
+            ("Current LTP", ltp_str, True),
+            ("Unrealized P&L", pnl_str, True),
+        ]
+        if expiry:
+            fields.append(("Expiry", expiry, True))
+
+        self._send(
+            color=color,
+            title=f"{status_icon} {context} — Open Position MTM",
+            fields=fields,
+        )
+
     def error(self, message: str) -> None:
         self._send(
             color=_COLOR["error"],
