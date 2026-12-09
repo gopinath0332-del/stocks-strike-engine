@@ -420,3 +420,31 @@ def test_shared_nfo_instrument_cache_fetched_once_across_stocks(tmp_path) -> Non
     assert len(apar_insts) == 1 and apar_insts[0]["tradingsymbol"] == "APARINDS26DEC9000PE"
     kite.instruments.assert_called_once_with("NFO")
 
+
+def test_warmup_candles_controls_historical_fetch_window(tmp_path) -> None:
+    s = _mock_stock_settings(tmp_path)
+    s.stocks = ["HAL"]
+    s.warmup_candles = 360
+    s.candle_interval_minutes = 60
+    kite = MagicMock()
+    kite.instruments.return_value = [
+        {"instrument_type": "EQ", "tradingsymbol": "HAL", "instrument_token": 589569},
+    ]
+    kite.positions.return_value = {"net": []}
+    kite.historical_data.return_value = []
+
+    sm = StockSessionManager(
+        settings=s,
+        kite_client=kite,
+        notifier=MagicMock(),
+        state_manager=MagicMock(**{"reconcile.return_value": {"status": "CLEAN"}}),
+    )
+
+    now_ist = datetime(2026, 12, 9, 10, 15, 5, tzinfo=IST)
+    sm.evaluate_all_stocks(now_ist=now_ist)
+
+    call_kwargs = kite.historical_data.call_args.kwargs
+    lookback_days = (call_kwargs["to_date"] - call_kwargs["from_date"]).days
+    # 360 bars / 6 bars_per_day = 60 trading days -> ceil(60 * 1.6) + 5 = 101 days
+    assert lookback_days == 101
+

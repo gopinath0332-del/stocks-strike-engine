@@ -18,6 +18,7 @@ Runtime flow:
 from __future__ import annotations
 
 import logging
+import math
 import time as _time
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -214,9 +215,19 @@ class StockSessionManager:
         logger.info("Resolved NSE tokens for %d/%d stocks: %s", len(token_map), len(wanted), token_map)
         return token_map
 
+    def _warmup_lookback_days(self) -> int:
+        """Compute calendar-day lookback from warmup_candles and candle_interval_minutes."""
+        raw_interval = getattr(self._s, "candle_interval_minutes", 60)
+        interval_mins = max(1, int(raw_interval) if isinstance(raw_interval, (int, float)) else 60)
+        raw_warmup = getattr(self._s, "warmup_candles", 250)
+        warmup = max(1, int(raw_warmup) if isinstance(raw_warmup, (int, float)) else 250)
+        bars_per_day = max(1, 375 // interval_mins)
+        trading_days = math.ceil(warmup / bars_per_day)
+        return max(10, math.ceil(trading_days * 1.6) + 5)
+
     def _fetch_closed_hourly_candles(self, sym: str, token: int, now_ist: datetime) -> pd.DataFrame:
         """Fetch recent 60-minute candles via HTTP with retries and filter to closed bars."""
-        from_dt = now_ist - timedelta(days=45)
+        from_dt = now_ist - timedelta(days=self._warmup_lookback_days())
         retry_delays = (1.0, 2.0)
         records = None
         for attempt in range(1, len(retry_delays) + 2):
