@@ -502,7 +502,7 @@ class OrderManager:
         if self._use_broker_balance and self._live:
             broker_cash = self._sizer.fetch_broker_cash(self._kite)
 
-        current_lots = max(1, self._qty // 65)
+        current_lots = self._current_lots()
         decision = self._sizer.evaluate(trades, current_lots=current_lots, broker_capital=broker_cash)
 
         logger.info(
@@ -531,6 +531,11 @@ class OrderManager:
                 reason=decision.reason,
             )
 
+    def _current_lots(self) -> int:
+        """Compute current lot count using the active instrument's lot size."""
+        units_per_lot = max(1, int(getattr(self._sizer, "units_per_lot", 0) or self._base_qty or 1))
+        return max(1, self._qty // units_per_lot)
+
     def evaluate_sizing_status(self) -> SizingDecision:
         """Runs a standalone sizing evaluation using current history and Zerodha cash."""
         trades: list[dict[str, Any]] = []
@@ -543,7 +548,7 @@ class OrderManager:
         if self._use_broker_balance and self._live:
             broker_cash = self._sizer.fetch_broker_cash(self._kite)
 
-        current_lots = max(1, self._qty // 65)
+        current_lots = self._current_lots()
         return self._sizer.evaluate(trades, current_lots=current_lots, broker_capital=broker_cash)
 
     # ------------------------------------------------------------------

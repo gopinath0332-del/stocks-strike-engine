@@ -601,6 +601,33 @@ def test_order_manager_fetches_charges_from_kite_virtual_contract_note():
     assert fs_kwargs["pnl"] == 4204.89
 
 
+def test_sizing_uses_actual_lot_size_not_hardcoded_65(tmp_path):
+    from src.position_sizer import PositionSizer
+
+    sizer = PositionSizer(units_per_lot=150)
+    sizer.load_live_trades = MagicMock(return_value=[])
+    sizer.save_live_trade = MagicMock()
+
+    order_mgr = OrderManager(
+        kite=MagicMock(),
+        signal_engine=SignalEngine(),
+        notifier=MagicMock(),
+        lot_size=150,
+        live_order_placement=False,
+        position_sizer=sizer,
+    )
+    order_mgr.restore_state(
+        symbol="HAL26DEC5000CE",
+        entry_price=180.0,
+        trade_id="TRADE_HAL_1",
+        qty=150,
+    )
+
+    decision = order_mgr.evaluate_sizing_status()
+    assert decision.current_lots == 1
+    assert decision.action == "MAINTAIN"
+
+
 
 
 
